@@ -1,11 +1,35 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
+import type { Recipe } from './lib/recipe'
+import { STORAGE_KEY } from './lib/storage'
 import { axeViolations, copyIndexHtmlLangAndTitle } from './test-utils'
 
-beforeEach(copyIndexHtmlLangAndTitle)
+const SAVED: Recipe = {
+  id: 'toast',
+  title: 'Buttered Toast',
+  servings: 1,
+  source: null,
+  tags: [],
+  notes: '',
+  ingredients: [{ id: 'b', amount: { num: 2, den: 1 }, unit: 'slices', name: 'bread', note: '' }],
+  steps: [{ id: 's', text: 'Toast {bread}.' }],
+}
+
+function goTo(hash: string) {
+  act(() => {
+    window.location.hash = hash
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  })
+}
+
+beforeEach(() => {
+  copyIndexHtmlLangAndTitle()
+  window.location.hash = ''
+  localStorage.clear()
+})
 afterEach(cleanup)
 
 describe('App shell', () => {
@@ -16,9 +40,91 @@ describe('App shell', () => {
     expect(screen.getByRole('main')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Recipes' })).toBeInTheDocument()
   })
+})
+
+describe('recipe list', () => {
+  it('shows the sample, labelled, when there are no saved recipes', () => {
+    render(<App />)
+    const list = screen.getByRole('region', { name: 'Recipes' })
+    expect(within(list).getByText(/You have no recipes yet/)).toBeInTheDocument()
+    const link = within(list).getByRole('link', { name: 'Lemony Chickpea and Spinach Skillet' })
+    // The tag is outside the link (so it isn't underlined) but still read with it.
+    expect(link).toHaveAccessibleDescription('Sample')
+    expect(within(list).getByText('Sample').closest('a')).toBeNull()
+    expect(link).toHaveAttribute('href', '#/recipe/sample')
+    expect(document.title).toBe('Recipe Box')
+  })
+
+  it('shows saved recipes instead of the sample', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recipes: [SAVED] }))
+    render(<App />)
+    expect(screen.getByRole('link', { name: 'Buttered Toast' })).toHaveAttribute('href', '#/recipe/toast')
+    expect(screen.queryByText(/Sample/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/You have no recipes yet/)).not.toBeInTheDocument()
+  })
+
+  it('still shows the sample when stored data is corrupt', () => {
+    localStorage.setItem(STORAGE_KEY, '{oops')
+    render(<App />)
+    expect(screen.getByRole('link', { name: /Lemony Chickpea/ })).toBeInTheDocument()
+  })
 
   it('has no axe violations', async () => {
     render(<App />)
     expect(await axeViolations()).toEqual([])
+  })
+})
+
+describe('routing', () => {
+  it('opens a recipe from the hash on load, without moving focus', () => {
+    window.location.hash = '#/recipe/sample'
+    render(<App />)
+    const heading = screen.getByRole('heading', { level: 2, name: 'Lemony Chickpea and Spinach Skillet' })
+    expect(heading).not.toHaveFocus()
+    expect(document.title).toBe('Lemony Chickpea and Spinach Skillet – Recipe Box')
+  })
+
+  it('moves focus to the new h2 and sets the title on each page change', async () => {
+    render(<App />)
+
+    goTo('#/recipe/sample')
+    const recipeHeading = screen.getByRole('heading', { level: 2, name: 'Lemony Chickpea and Spinach Skillet' })
+    await waitFor(() => expect(recipeHeading).toHaveFocus())
+    expect(document.title).toBe('Lemony Chickpea and Spinach Skillet – Recipe Box')
+
+    goTo('#/recipe/sample/cook')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2 })).toHaveFocus())
+    expect(screen.getByRole('heading', { level: 3, name: 'Step 1 of 6' })).toBeInTheDocument()
+    expect(document.title).toBe('Cooking: Lemony Chickpea and Spinach Skillet – Recipe Box')
+
+    goTo('#/')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Recipes' })).toHaveFocus())
+    expect(document.title).toBe('Recipe Box')
+  })
+
+  it('opens a saved recipe by id', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recipes: [SAVED] }))
+    window.location.hash = '#/recipe/toast'
+    render(<App />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Buttered Toast' })).toBeInTheDocument()
+  })
+
+  it.each(['#/nowhere', '#/recipe/missing', '#/recipe/missing/cook'])(
+    'shows a friendly not-found page for %s, with a link home',
+    async (hash) => {
+      window.location.hash = hash
+      render(<App />)
+      expect(screen.getByRole('heading', { level: 2, name: 'Page not found' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Go to all recipes' })).toHaveAttribute('href', '#/')
+      expect(document.title).toBe('Page not found – Recipe Box')
+      expect(await axeViolations()).toEqual([])
+    },
+  )
+
+  it('does not find the sample once there are saved recipes', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recipes: [SAVED] }))
+    window.location.hash = '#/recipe/sample'
+    render(<App />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Page not found' })).toBeInTheDocument()
   })
 })
