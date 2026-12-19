@@ -1,0 +1,65 @@
+// The recipe model, and small display helpers that go with it.
+
+import { formatAmount, type Amount } from './amount'
+
+export type Ingredient = {
+  id: string
+  /** Null when there is no amount, as in "salt, to taste". */
+  amount: Amount | null
+  /** "cup", "tbsp", "cloves"; empty for counted things such as "2 eggs". */
+  unit: string
+  name: string
+  /** "finely chopped", "to taste"; shown in the ingredient list, never in step text. */
+  note: string
+}
+
+export type Step = {
+  id: string
+  /** Step text with ingredient marks, such as "Whisk {flour} and {sugar: 1/2 cup}". */
+  text: string
+}
+
+export type Recipe = {
+  id: string
+  title: string
+  servings: number | null
+  /** A link to where the recipe came from, for credit; only http(s) links are kept. */
+  source: string | null
+  tags: string[]
+  notes: string
+  ingredients: Ingredient[]
+  steps: Step[]
+}
+
+/** "2 tbsp", "1 onion"-style text: the amount and unit that are present, joined. */
+export function measureText(amount: Amount | null, unit: string): string {
+  return [amount ? formatAmount(amount) : '', unit.trim()].filter(Boolean).join(' ')
+}
+
+/** "2 tbsp olive oil": the amount, unit and name that are present, joined. */
+export function amountAndName(amount: Amount | null, unit: string, name: string): string {
+  return [measureText(amount, unit), name.trim()].filter(Boolean).join(' ')
+}
+
+/**
+ * The source as a safe link (http or https only), with its host name ("example.com", without
+ * "www.") as the link text. Null for anything else, so a "javascript:" link can never be
+ * rendered.
+ */
+export function sourceLink(source: string | null): { href: string; host: string } | null {
+  if (!source) return null
+  let url: URL
+  try {
+    url = new URL(source.trim())
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+  if (url.hostname === '') return null
+  return { href: url.href, host: url.hostname.replace(/^www\./, '') }
+}
+
+/** The title to show: the recipe's own, or "Untitled recipe" when it is blank. */
+export function displayTitle(recipe: Pick<Recipe, 'title'>): string {
+  return recipe.title.trim() || 'Untitled recipe'
+}
