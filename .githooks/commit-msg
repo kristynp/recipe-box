@@ -1,0 +1,15 @@
+#!/bin/sh
+# Privacy check on the commit message: blocks a message that matches a pattern in
+# .git/info/private-patterns (see pre-commit for the file's format).
+patterns="$(git rev-parse --git-common-dir)/info/private-patterns"
+[ -s "$patterns" ] || exit 0
+# Skip comment and blank lines (a blank pattern would match everything).
+pats=$(grep -v -e '^#' -e '^[[:space:]]*$' "$patterns" | tr -d '\r')
+[ -n "$pats" ] || exit 0
+
+# Check the message only: drop comment lines and, with `git commit -v`, the diff below
+# the scissors line.
+if sed '/^# -\{24\} >8 -\{24\}$/,$d' "$1" | grep -v '^#' | grep -q -i -E -e "$pats"; then
+  echo "Commit blocked: the commit message contains private details (from $patterns)." >&2
+  exit 1
+fi
