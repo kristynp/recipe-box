@@ -1,0 +1,113 @@
+/* Colors are chosen for WCAG 2.2 AA contrast; ratios are against the backgrounds they sit on.
+   Text needs 4.5:1, UI parts and focus rings 3:1. */
+:root {
+  --bg: #fbf7f2; /* page: warm off-white */
+  --surface: #ffffff; /* cards */
+  --header-bg: #f3e3d3; /* soft apricot header band */
+  --text: #2a2421; /* 15.3:1 on surface, 14.3:1 on bg, 12.2:1 on header-bg */
+  --text-muted: #5f5650; /* 7.2:1 on surface, 6.7:1 on bg, 5.7:1 on header-bg */
+  --link: #a1401f; /* paprika: 6.4:1 on surface, 6.0:1 on bg, 5.1:1 on header-bg */
+  --border: #80766e; /* inputs and controls (UI, needs 3:1): 4.4:1 on surface, 4.2:1 on bg, 3.5:1 on header-bg */
+  --divider: #e8ddd1; /* decorative separators only */
+  --focus: #0b4f9c; /* one focus color: 8.0:1 on surface, 7.5:1 on bg, 6.4:1 on header-bg */
+  --button-bg: #a1401f; /* primary fill; white text 6.4:1 */
+  --button-bg-hover: #7d2f16; /* white text 9.2:1 */
+  --button-text: #ffffff;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --card-shadow: 0 1px 2px rgb(60 40 25 / 0.07), 0 4px 12px rgb(60 40 25 / 0.07);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1.0625rem; /* 17px: comfortable to read at arm's length in a kitchen */
+  line-height: 1.55;
+}
+
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.site-header {
+  background: var(--header-bg);
+  padding: 1.25rem 0 1rem;
+}
+
+.site-header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.tagline {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+}
+
+main {
+  padding-top: 1.5rem;
+  padding-bottom: 3rem;
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  padding: 1.25rem;
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+/* One visible focus ring everywhere (3:1 against every background it sits on). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Cards keep a visible edge when shadows vanish (Windows high contrast). */
+@media (forced-colors: active) {
+  .card {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
