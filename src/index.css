@@ -61,7 +61,7 @@ body {
 
 main {
   padding-top: 1.5rem;
-  padding-bottom: 3rem;
+  padding-bottom: 1.5rem;
 }
 
 .card {
@@ -582,6 +582,128 @@ a {
   margin-top: 1.5rem;
   padding-top: 1rem;
   border-top: 1px solid var(--divider);
+}
+
+/* Sync */
+
+/* The compact sync status in the header: small and quiet, a link to the Sync page. */
+.header-sync {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.header-sync a {
+  display: inline-block;
+  padding: 0.125rem 0; /* with the line height, over 24px tall */
+}
+
+.site-footer {
+  padding: 0 0 2rem;
+  font-size: 0.9375rem;
+}
+
+.site-footer a {
+  display: inline-block;
+  padding: 0.25rem 0;
+}
+
+.sync-status {
+  font-weight: 600;
+}
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--border);
+}
+
+.steps-list {
+  padding-left: 1.5rem;
+}
+
+.steps-list li + li {
+  margin-top: 0.25rem;
+}
+
+.phone-link {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.editor .phone-link h3 {
+  margin: 0 0 0.5rem;
+}
+
+/* Text, not color, carries the warning; the edge only draws the eye. */
+.warning {
+  margin: 1rem 0;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--error);
+}
+
+.warning p {
+  margin: 0 0 0.5rem;
+}
+
+.warning p:last-child {
+  margin-bottom: 0;
+}
+
+.removal-heading {
+  margin: 0.75rem 0 0.25rem;
+}
+
+.removal-list {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.paste-link {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+
+/* Dark on white with its own quiet zone; shrinks to fit at 320px. */
+.qr {
+  display: block;
+  width: 256px;
+  max-width: 100%;
+  height: auto;
+  margin: 0.75rem 0;
+  background: #ffffff;
+}
+
+.qr-placeholder {
+  min-height: 256px;
+  margin: 0.75rem 0;
+  color: var(--text-muted);
+}
+
+/* Keeps its disclosure marker (display: list-item); the padding makes it over 24px tall. */
+details summary {
+  padding: 0.25rem 0;
+  color: var(--link);
+  cursor: pointer;
+}
+
+details > label {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.editor textarea.link-text {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  word-break: break-all;
+}
+
+.actions .meta {
+  align-self: center;
+  margin: 0;
 }
 
 /* Cards keep a visible edge when shadows vanish (Windows high contrast). */

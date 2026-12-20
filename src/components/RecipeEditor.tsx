@@ -40,6 +40,7 @@ const CANCEL_ID = 'edit-cancel'
 const CANCEL_QUESTION_ID = 'edit-cancel-question'
 const DELETE_ID = 'edit-delete'
 const DELETE_QUESTION_ID = 'edit-delete-question'
+const DELETE_CHANGED_QUESTION_ID = 'edit-delete-changed-question'
 const CHECKS_TITLE_ID = 'edit-checks-title'
 
 const STORAGE_PROBLEM = "Couldn't save to this browser. Its storage may be full or turned off."
@@ -56,9 +57,14 @@ type Props = {
   onSave: (draft: RecipeDraft) => boolean
   /** Leaves the page without saving. */
   onCancel: () => void
-  /** Deletes the recipe and leaves the page; returns false if it failed. Edit page only. */
-  onDelete?: () => boolean
+  /**
+   * Deletes the recipe and leaves the page. 'changed' means another device's version came
+   * in while editing, so nothing was deleted; `force` deletes it anyway. Edit page only.
+   */
+  onDelete?: (force: boolean) => DeleteResult
 }
+
+export type DeleteResult = 'deleted' | 'failed' | 'changed'
 
 /** The page for creating or editing a recipe. The form logic lives in lib/recipeForm. */
 export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Props) {
@@ -68,7 +74,7 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
   const [form, setForm] = useState(initial)
   const [saveAttempts, setSaveAttempts] = useState(0)
   const [problem, setProblem] = useState('')
-  const [confirming, setConfirming] = useState<'cancel' | 'delete' | null>(null)
+  const [confirming, setConfirming] = useState<'cancel' | 'delete' | 'deleteChanged' | null>(null)
   // Each message gets a new count, so its text is re-added to the status region (and read
   // out) even when it repeats, such as moving the same row twice.
   const [status, setStatus] = useState({ text: '', count: 0 })
@@ -122,11 +128,15 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
     focusAfterRender(returnFocusTo)
   }
 
-  function confirmDelete() {
-    if (onDelete && !onDelete()) {
+  function confirmDelete(force: boolean) {
+    const result = onDelete?.(force)
+    if (result === 'failed') {
       setConfirming(null)
       setProblem(STORAGE_PROBLEM)
       focusAfterRender(PROBLEM_ID)
+    } else if (result === 'changed') {
+      setConfirming('deleteChanged')
+      focusAfterRender(DELETE_CHANGED_QUESTION_ID)
     }
   }
 
@@ -387,7 +397,17 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
               question={`Delete “${displayTitle(recipe)}”? This can’t be undone.`}
               confirmLabel="Delete"
               cancelLabel="Keep recipe"
-              onConfirm={confirmDelete}
+              onConfirm={() => confirmDelete(false)}
+              onCancel={() => closeConfirm(DELETE_ID)}
+            />
+          )}
+          {confirming === 'deleteChanged' && (
+            <ConfirmPanel
+              id={DELETE_CHANGED_QUESTION_ID}
+              question={`“${displayTitle(recipe)}” was changed on your other device while you were editing. Delete it anyway, with those changes?`}
+              confirmLabel="Delete anyway"
+              cancelLabel="Keep recipe"
+              onConfirm={() => confirmDelete(true)}
               onCancel={() => closeConfirm(DELETE_ID)}
             />
           )}

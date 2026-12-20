@@ -8,10 +8,24 @@ type Props = {
   /** A short hint shown under the label. */
   hint?: string
   error?: string
-} & Pick<InputHTMLAttributes<HTMLInputElement>, 'type' | 'inputMode' | 'autoComplete'>
+  /** Asks password managers (1Password, LastPass) not to offer to save or fill this field. */
+  ignorePasswordManagers?: boolean
+} & Pick<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'inputMode' | 'autoComplete' | 'spellCheck' | 'autoCapitalize'
+>
 
 /** A labelled text input with an optional hint and error, both tied to the input. */
-export function TextField({ id, label, value, onChange, hint, error, ...inputProps }: Props) {
+export function TextField({
+  id,
+  label,
+  value,
+  onChange,
+  hint,
+  error,
+  ignorePasswordManagers = false,
+  ...inputProps
+}: Props) {
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   return (
     <div className="field">
@@ -27,6 +41,7 @@ export function TextField({ id, label, value, onChange, hint, error, ...inputPro
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
+        {...(ignorePasswordManagers ? { 'data-1p-ignore': '', 'data-lpignore': 'true' } : {})}
         {...inputProps}
       />
       {error && (

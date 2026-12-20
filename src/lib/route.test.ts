@@ -19,6 +19,12 @@ describe('parseRoute', () => {
     expect(parseRoute('#/new/')).toEqual({ page: 'new' })
   })
 
+  it('reads the sync route', () => {
+    expect(parseRoute('#/sync')).toEqual({ page: 'sync' })
+    expect(parseRoute('#/sync/')).toEqual({ page: 'sync' })
+    expect(parseRoute('#/sync/more')).toEqual({ page: 'notFound' })
+  })
+
   it('reads the paste routes', () => {
     expect(parseRoute('#/paste')).toEqual({ page: 'paste' })
     expect(parseRoute('#/paste/')).toEqual({ page: 'paste' })
