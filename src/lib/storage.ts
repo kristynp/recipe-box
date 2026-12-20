@@ -1,7 +1,9 @@
 // The only module that touches localStorage. Everything else reads and writes recipes
-// through loadState/saveState, so the backing store can be swapped out later (sync).
+// through loadState/saveState (or saveRecipe/deleteRecipe), so the backing store can be
+// swapped out later (sync).
 
 import { sanitizeAmount } from './amount'
+import { newId } from './id'
 import { sourceLink, type Ingredient, type Recipe, type Step } from './recipe'
 
 export const STORAGE_KEY = 'recipe-box:v1'
@@ -132,4 +134,51 @@ export function saveState(
   } catch {
     return false
   }
+}
+
+/** A new recipe id that no recipe in `recipes` uses. */
+export function newRecipeId(recipes: readonly Recipe[], random?: () => string): string {
+  return newId(
+    'recipe',
+    recipes.map((r) => r.id),
+    random,
+  )
+}
+
+/** The state with `recipe` in place of the recipe with the same id, or added at the end. */
+export function withRecipe(state: AppState, recipe: Recipe): AppState {
+  const exists = state.recipes.some((r) => r.id === recipe.id)
+  return {
+    recipes: exists
+      ? state.recipes.map((r) => (r.id === recipe.id ? recipe : r))
+      : [...state.recipes, recipe],
+  }
+}
+
+/** The state without the recipe with this id. */
+export function withoutRecipe(state: AppState, id: string): AppState {
+  return { recipes: state.recipes.filter((r) => r.id !== id) }
+}
+
+/**
+ * Adds or updates one recipe (matched by id) in saved state. Returns the new state, or null
+ * if the recipe has no id or could not be saved; on failure nothing is changed.
+ */
+export function saveRecipe(
+  recipe: Recipe,
+  storage: StorageLike | undefined = browserStorage(),
+): AppState | null {
+  const clean = sanitizeRecipe(recipe)
+  if (!clean) return null
+  const next = withRecipe(loadState(storage), clean)
+  return saveState(next, storage) ? next : null
+}
+
+/** Removes one recipe from saved state. Returns the new state, or null if it could not be saved. */
+export function deleteRecipe(
+  id: string,
+  storage: StorageLike | undefined = browserStorage(),
+): AppState | null {
+  const next = withoutRecipe(loadState(storage), id)
+  return saveState(next, storage) ? next : null
 }

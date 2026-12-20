@@ -1,0 +1,395 @@
+import { describe, expect, it } from 'vitest'
+import type { Recipe } from './recipe'
+import {
+  emptyForm,
+  formIngredients,
+  hasChanges,
+  ingredientField,
+  ingredientLabel,
+  markableNames,
+  newIngredientRow,
+  newStepRow,
+  parseTags,
+  recipeToForm,
+  renameIngredient,
+  stepField,
+  stepMarkError,
+  validateForm,
+  type IngredientRow,
+  type RecipeForm,
+} from './recipeForm'
+import { SAMPLE_RECIPE } from './sampleRecipe'
+
+function row(id: string, amount: string, unit: string, name: string, note = ''): IngredientRow {
+  return { id, amount, unit, name, note }
+}
+
+const FORM: RecipeForm = {
+  title: ' Pancakes ',
+  servings: ' 4 ',
+  source: ' https://example.com/pancakes ',
+  tags: 'breakfast, sweet , ,breakfast',
+  notes: '  Rest the batter.  ',
+  ingredients: [
+    row('i1', '1 1/2', 'cups', 'flour'),
+    row('i2', '2-3', ' tbsp ', ' sugar ', ' fine '),
+    row('i3', '', '', 'salt', 'to taste'),
+  ],
+  steps: [
+    { id: 's1', text: ' Whisk {flour}, {sugar: 1 tbsp} and {salt}. ' },
+    { id: 's2', text: 'Cook.' },
+  ],
+}
+
+/** The errors from validating the form, as [field, message] pairs. */
+function errorsOf(form: RecipeForm): [string, string][] {
+  const result = validateForm(form)
+  return result.ok ? [] : result.errors.map((e) => [e.field, e.message])
+}
+
+describe('validateForm: a valid form', () => {
+  it('turns into a recipe, trimmed, with amounts read exactly', () => {
+    const result = validateForm(FORM)
+    expect(result).toEqual({
+      ok: true,
+      recipe: {
+        title: 'Pancakes',
+        servings: 4,
+        source: 'https://example.com/pancakes',
+        tags: ['breakfast', 'sweet'],
+        notes: 'Rest the batter.',
+        ingredients: [
+          { id: 'i1', amount: { num: 3, den: 2 }, unit: 'cups', name: 'flour', note: '' },
+          {
+            id: 'i2',
+            amount: { from: { num: 2, den: 1 }, to: { num: 3, den: 1 } },
+            unit: 'tbsp',
+            name: 'sugar',
+            note: 'fine',
+          },
+          { id: 'i3', amount: null, unit: '', name: 'salt', note: 'to taste' },
+        ],
+        steps: [
+          { id: 's1', text: 'Whisk {flour}, {sugar: 1 tbsp} and {salt}.' },
+          { id: 's2', text: 'Cook.' },
+        ],
+      },
+    })
+  })
+
+  it('needs only a title: servings, source, tags, notes, ingredients and steps are optional', () => {
+    const result = validateForm({ ...emptyForm(), title: 'Toast' })
+    expect(result).toEqual({
+      ok: true,
+      recipe: { title: 'Toast', servings: null, source: null, tags: [], notes: '', ingredients: [], steps: [] },
+    })
+  })
+
+  it('drops blank ingredient rows and blank steps', () => {
+    const result = validateForm({
+      ...FORM,
+      ingredients: [row('a', ' ', '', '  '), ...FORM.ingredients, row('b', '', '', '')],
+      steps: [{ id: 'x', text: '   ' }, ...FORM.steps, { id: 'y', text: '' }],
+    })
+    expect(result.ok && result.recipe.ingredients.map((i) => i.id)).toEqual(['i1', 'i2', 'i3'])
+    expect(result.ok && result.recipe.steps.map((s) => s.id)).toEqual(['s1', 's2'])
+  })
+
+  it('keeps http links as well as https', () => {
+    const result = validateForm({ ...FORM, source: 'http://example.com' })
+    expect(result.ok && result.recipe.source).toBe('http://example.com')
+  })
+
+  it('reads servings with leading zeros as a whole number', () => {
+    const result = validateForm({ ...FORM, servings: '06' })
+    expect(result.ok && result.recipe.servings).toBe(6)
+  })
+
+  it('accepts amounts in every form parseAmount reads', () => {
+    for (const amount of ['2', '½', '1½', '0.25', '1/3', '2 to 3', '1½–2']) {
+      expect(errorsOf({ ...FORM, ingredients: [row('i', amount, 'cup', 'milk')], steps: [] })).toEqual([])
+    }
+  })
+})
+
+describe('validateForm: errors', () => {
+  it('needs a title', () => {
+    expect(errorsOf({ ...FORM, title: '   ' })).toEqual([['title', 'Enter a title.']])
+  })
+
+  it.each(['0', '-2', '2.5', '1/2', 'four', '4 people', '99999999999999999999'])(
+    'rejects servings of %j',
+    (servings) => {
+      expect(errorsOf({ ...FORM, servings })).toEqual([
+        ['servings', 'Servings must be a whole number, such as 4.'],
+      ])
+    },
+  )
+
+  it.each(['example.com', 'javascript:alert(1)', 'ftp://example.com/x', 'https://', 'mailto:a@example.com'])(
+    'rejects a source of %j',
+    (source) => {
+      expect(errorsOf({ ...FORM, source })).toEqual([
+        ['source', 'Enter a full link starting with http:// or https://, or leave the source blank.'],
+      ])
+    },
+  )
+
+  it.each(['a few', '0', '-1', '3-2', '1/0', '1 3/2'])('rejects an amount of %j, naming the ingredient', (amount) => {
+    const form = { ...FORM, ingredients: [row('i1', amount, 'cups', 'flour'), ...FORM.ingredients.slice(1)] }
+    expect(errorsOf(form)).toEqual([
+      [ingredientField(0, 'amount'), "Can't read the amount for flour. Use a number such as 2, 1/2, 1 1/2 or 2-3."],
+    ])
+  })
+
+  it('needs a name for an ingredient row that has anything else in it', () => {
+    const form = { ...FORM, ingredients: [...FORM.ingredients, row('n', '', '', ' ', 'chopped')] }
+    expect(errorsOf(form)).toEqual([[ingredientField(3, 'name'), 'Ingredient 4 needs a name.']])
+  })
+
+  it('flags a name a mark could not hold', () => {
+    for (const name of ['salt: kosher', 'a {b}', 'x}']) {
+      const form = { ...FORM, ingredients: [...FORM.ingredients, row('n', '1', '', name)] }
+      expect(errorsOf(form)).toEqual([
+        [ingredientField(3, 'name'), `Remove the { } or : from “${name}”; steps can't mark a name with those.`],
+      ])
+    }
+  })
+
+  it('flags a name already used by an earlier ingredient, ignoring case and spaces', () => {
+    const form = {
+      ...FORM,
+      ingredients: [...FORM.ingredients, row('d', '1', 'cup', ' FLOUR '), row('e', '', '', 'Salt')],
+    }
+    expect(errorsOf(form)).toEqual([
+      [ingredientField(3, 'name'), '“FLOUR” is listed twice. Give each ingredient its own name.'],
+      [ingredientField(4, 'name'), '“Salt” is listed twice. Give each ingredient its own name.'],
+    ])
+  })
+
+  it('reports a bad amount and a missing name on the same row, by number', () => {
+    const form = { ...FORM, ingredients: [row('n', 'lots', 'cups', '')], steps: [] }
+    expect(errorsOf(form)).toEqual([
+      [ingredientField(0, 'amount'), "Can't read the amount for ingredient 1. Use a number such as 2, 1/2, 1 1/2 or 2-3."],
+      [ingredientField(0, 'name'), 'Ingredient 1 needs a name.'],
+    ])
+  })
+
+  it('flags unknown marks in a step', () => {
+    const steps = [...FORM.steps, { id: 's3', text: 'Top with {basil} and {Basil}.' }]
+    expect(errorsOf({ ...FORM, steps })).toEqual([[stepField(2), "Step 3: {basil} doesn't match an ingredient."]])
+  })
+
+  it('lists several unknown marks in one step together', () => {
+    const steps = [{ id: 's', text: '{basil}, {thyme: 1 tsp} and {mint}' }]
+    expect(errorsOf({ ...FORM, steps })).toEqual([
+      [stepField(0), "Step 1: {basil}, {thyme: 1 tsp} and {mint} don't match an ingredient."],
+    ])
+  })
+
+  it('flags marks for an ingredient that was removed or left without a name', () => {
+    const noFlour = { ...FORM, ingredients: FORM.ingredients.slice(1) }
+    expect(errorsOf(noFlour)).toEqual([[stepField(0), "Step 1: {flour} doesn't match an ingredient."]])
+  })
+
+  it('still matches marks for an ingredient whose amount has an error', () => {
+    const form = { ...FORM, ingredients: [row('i1', 'heaps', 'cups', 'flour'), ...FORM.ingredients.slice(1)] }
+    expect(errorsOf(form).map(([field]) => field)).toEqual([ingredientField(0, 'amount')])
+  })
+
+  it('does not flag escaped braces', () => {
+    expect(errorsOf({ ...FORM, steps: [{ id: 's', text: 'Write {{basil}} on it.' }] })).toEqual([])
+  })
+
+  it('lists every error, in the order the fields appear', () => {
+    const form: RecipeForm = {
+      ...FORM,
+      title: '',
+      servings: 'x',
+      source: 'nope',
+      ingredients: [row('a', 'x', '', 'flour'), row('b', '1', '', '')],
+      steps: [{ id: 's', text: '{flour}' }, { id: 't', text: '{egg}' }],
+    }
+    expect(errorsOf(form).map(([field]) => field)).toEqual([
+      'title',
+      'servings',
+      'source',
+      ingredientField(0, 'amount'),
+      ingredientField(1, 'name'),
+      stepField(1),
+    ])
+  })
+})
+
+describe('stepMarkError', () => {
+  const ingredients = formIngredients(FORM)
+
+  it('is null when every mark matches', () => {
+    expect(stepMarkError('Whisk {FLOUR} and {sugar: 1 tsp}.', ingredients)).toBeNull()
+    expect(stepMarkError('', ingredients)).toBeNull()
+  })
+
+  it('names the unknown marks', () => {
+    expect(stepMarkError('{basil}', ingredients)).toBe("{basil} doesn't match an ingredient.")
+    expect(stepMarkError('{basil} {mint}', ingredients)).toBe("{basil} and {mint} don't match an ingredient.")
+  })
+})
+
+describe('recipeToForm', () => {
+  it('shows amounts as the recipe page does, and round-trips through validateForm', () => {
+    const form = recipeToForm(SAMPLE_RECIPE)
+    expect(form.ingredients[4].amount).toBe('½')
+    expect(form.tags).toBe('weeknight, vegetarian, one pan')
+    expect(form.servings).toBe('4')
+    const result = validateForm(form)
+    expect(result).toEqual({ ok: true, recipe: { ...SAMPLE_RECIPE, id: undefined } })
+  })
+
+  it('round-trips ranges, rare fractions and missing values', () => {
+    const recipe: Recipe = {
+      id: 'r',
+      title: 'T',
+      servings: null,
+      source: null,
+      tags: [],
+      notes: '',
+      ingredients: [
+        { id: 'a', amount: { from: { num: 3, den: 2 }, to: { num: 2, den: 1 } }, unit: 'cups', name: 'milk', note: '' },
+        { id: 'b', amount: { num: 13, den: 10 }, unit: 'kg', name: 'flour', note: '' },
+        { id: 'c', amount: null, unit: '', name: 'salt', note: '' },
+      ],
+      steps: [],
+    }
+    const form = recipeToForm(recipe)
+    expect(form.ingredients.map((r) => r.amount)).toEqual(['1½–2', '1 3/10', ''])
+    expect(form.servings).toBe('')
+    expect(form.source).toBe('')
+    const { id: _id, ...draft } = recipe
+    expect(validateForm(form)).toEqual({ ok: true, recipe: draft })
+  })
+})
+
+describe('emptyForm and new rows', () => {
+  it('starts with one blank ingredient row and one blank step', () => {
+    const form = emptyForm()
+    expect(form).toMatchObject({ title: '', servings: '', source: '', tags: '', notes: '' })
+    expect(form.ingredients).toEqual([{ id: expect.any(String), amount: '', unit: '', name: '', note: '' }])
+    expect(form.steps).toEqual([{ id: expect.any(String), text: '' }])
+  })
+
+  it('gives new rows ids that no other row has', () => {
+    let rows: IngredientRow[] = []
+    for (let i = 0; i < 50; i++) rows = [...rows, newIngredientRow(rows)]
+    expect(new Set(rows.map((r) => r.id)).size).toBe(50)
+    const step = newStepRow([{ id: 'step-1' }])
+    expect(step.id).not.toBe('step-1')
+    expect(step.text).toBe('')
+  })
+})
+
+describe('hasChanges', () => {
+  it('is false for an equal form and true after any edit', () => {
+    const form = recipeToForm(SAMPLE_RECIPE)
+    expect(hasChanges(form, recipeToForm(SAMPLE_RECIPE))).toBe(false)
+    expect(hasChanges(form, { ...form, notes: form.notes + '!' })).toBe(true)
+    expect(hasChanges(form, { ...form, steps: form.steps.slice(1) })).toBe(true)
+  })
+})
+
+describe('parseTags', () => {
+  it('splits on commas, trims, and drops blanks and repeats', () => {
+    expect(parseTags(' quick, dinner ,, quick,')).toEqual(['quick', 'dinner'])
+    expect(parseTags('')).toEqual([])
+  })
+})
+
+describe('formIngredients and markableNames', () => {
+  const form: RecipeForm = {
+    ...FORM,
+    ingredients: [
+      row('a', '2', 'cups', ' flour '),
+      row('b', '', '', ''),
+      row('c', 'x', '', 'Flour'),
+      row('d', '', '', 'salt: kosher'),
+      row('e', '1', '', 'egg'),
+    ],
+  }
+
+  it('formIngredients keeps named rows, with unreadable amounts as none', () => {
+    expect(formIngredients(form).map((i) => [i.id, i.name, i.amount])).toEqual([
+      ['a', 'flour', { num: 2, den: 1 }],
+      ['c', 'Flour', null],
+      ['d', 'salt: kosher', null],
+      ['e', 'egg', { num: 1, den: 1 }],
+    ])
+  })
+
+  it('markableNames offers each name once, leaving out names a mark cannot hold', () => {
+    expect(markableNames(form)).toEqual([
+      { id: 'a', name: 'flour' },
+      { id: 'e', name: 'egg' },
+    ])
+  })
+})
+
+describe('renameIngredient', () => {
+  const start = { from: 'flour', steps: FORM.steps }
+
+  it('sets the name without touching steps when no rename has started', () => {
+    const form = renameIngredient(FORM, 'i1', 'rye', null)
+    expect(form.ingredients[0].name).toBe('rye')
+    expect(form.steps).toBe(FORM.steps)
+  })
+
+  it('renames marks for the old name in every step, keeping part amounts', () => {
+    const form: RecipeForm = {
+      ...FORM,
+      steps: [
+        { id: 's1', text: 'Sift {Flour}.' },
+        { id: 's2', text: 'Add {flour: 1/2 cup} and {sugar}; write {{flour}}.' },
+      ],
+    }
+    const next = renameIngredient(form, 'i1', 'rye flour', { from: 'flour', steps: form.steps })
+    expect(next.ingredients[0].name).toBe('rye flour')
+    expect(next.steps.map((s) => s.text)).toEqual([
+      'Sift {rye flour}.',
+      'Add {rye flour: 1/2 cup} and {sugar}; write {{flour}}.',
+    ])
+    expect(next.ingredients.slice(1)).toEqual(form.ingredients.slice(1))
+  })
+
+  it('works from the starting steps, so each keystroke renames from the original name', () => {
+    let form = FORM
+    for (const name of ['f', '', 'r', 'ry', 'rye']) form = renameIngredient(form, 'i1', name, start)
+    expect(form.steps[0].text).toBe(' Whisk {rye}, {sugar: 1 tbsp} and {salt}. ')
+  })
+
+  it('leaves the marks as they started while the name is blank or cannot be marked', () => {
+    expect(renameIngredient(FORM, 'i1', '', start).steps).toBe(FORM.steps)
+    expect(renameIngredient(FORM, 'i1', 'flour: rye', start).steps).toBe(FORM.steps)
+  })
+
+  it('does not rename onto the name of another ingredient', () => {
+    const renamed = renameIngredient(FORM, 'i1', 'Salt', start)
+    expect(renamed.steps).toBe(FORM.steps)
+    // A half-typed name that briefly matched another ingredient leaves no trace.
+    const typed = renameIngredient(renamed, 'i1', 'Salty', start)
+    expect(typed.steps[0].text).toBe(' Whisk {Salty}, {sugar: 1 tbsp} and {salt}. ')
+  })
+
+  it('does not rename when another row still has the old name', () => {
+    const form = { ...FORM, ingredients: [...FORM.ingredients, row('dup', '1', 'cup', 'Flour')] }
+    expect(renameIngredient(form, 'i1', 'rye', start).steps).toBe(FORM.steps)
+  })
+
+  it('does nothing to marks when the old name was blank', () => {
+    expect(renameIngredient(FORM, 'i1', 'rye', { from: '', steps: FORM.steps }).steps).toBe(FORM.steps)
+  })
+})
+
+describe('ingredientLabel', () => {
+  it('is the trimmed name, or the row number when the name is blank', () => {
+    expect(ingredientLabel(row('a', '', '', ' flour '), 0)).toBe('flour')
+    expect(ingredientLabel(row('a', '2', '', '  '), 2)).toBe('ingredient 3')
+  })
+})

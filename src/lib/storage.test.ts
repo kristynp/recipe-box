@@ -3,11 +3,16 @@ import type { Recipe } from './recipe'
 import { SAMPLE_RECIPE } from './sampleRecipe'
 import {
   defaultState,
+  deleteRecipe,
   loadState,
+  newRecipeId,
   sanitizeRecipe,
+  saveRecipe,
   saveState,
   STORAGE_KEY,
   type StorageLike,
+  withoutRecipe,
+  withRecipe,
 } from './storage'
 
 class MemoryStorage implements StorageLike {
@@ -157,5 +162,94 @@ describe('sanitizeRecipe', () => {
       { id: 'step-2', text: 'two' },
       { id: 'step-3', text: '' },
     ])
+  })
+})
+
+/** Storage whose writes always fail, as when it is full. */
+class FullStorage extends MemoryStorage {
+  setItem(): void {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError')
+  }
+}
+
+describe('newRecipeId', () => {
+  it('makes an id no saved recipe uses', () => {
+    expect(newRecipeId([RECIPE], () => 'abc')).toBe('recipe-abc')
+    const taken = { ...RECIPE, id: 'recipe-abc' }
+    expect(newRecipeId([taken], () => 'abc')).toBe('recipe-abc-2')
+  })
+
+  it('never clashes with the sample id', () => {
+    expect(newRecipeId([], () => '')).not.toBe(SAMPLE_RECIPE.id)
+  })
+})
+
+describe('withRecipe / withoutRecipe', () => {
+  const other: Recipe = { ...RECIPE, id: 'r2', title: 'Jam' }
+
+  it('adds a new recipe at the end', () => {
+    expect(withRecipe({ recipes: [RECIPE] }, other).recipes).toEqual([RECIPE, other])
+  })
+
+  it('replaces a recipe with the same id in place', () => {
+    const updated = { ...RECIPE, title: 'Better toast' }
+    expect(withRecipe({ recipes: [RECIPE, other] }, updated).recipes).toEqual([updated, other])
+  })
+
+  it('removes a recipe by id, and ignores an unknown id', () => {
+    expect(withoutRecipe({ recipes: [RECIPE, other] }, 'r1').recipes).toEqual([other])
+    expect(withoutRecipe({ recipes: [RECIPE] }, 'nope').recipes).toEqual([RECIPE])
+  })
+})
+
+describe('saveRecipe', () => {
+  it('saves a new recipe and returns the new state', () => {
+    const storage = new MemoryStorage()
+    expect(saveRecipe(RECIPE, storage)).toEqual({ recipes: [RECIPE] })
+    expect(loadState(storage)).toEqual({ recipes: [RECIPE] })
+  })
+
+  it('updates a saved recipe in place and keeps the others', () => {
+    const other: Recipe = { ...RECIPE, id: 'r2', title: 'Jam' }
+    const storage = storageWith({ recipes: [RECIPE, other] })
+    const updated = { ...RECIPE, title: 'Better toast' }
+    expect(saveRecipe(updated, storage)?.recipes).toEqual([updated, other])
+    expect(loadState(storage).recipes).toEqual([updated, other])
+  })
+
+  it('cleans the recipe the same way loading does', () => {
+    const storage = new MemoryStorage()
+    const saved = saveRecipe({ ...RECIPE, source: 'javascript:alert(1)', tags: ['a', ' a '] }, storage)
+    expect(saved?.recipes[0]).toMatchObject({ source: null, tags: ['a'] })
+  })
+
+  it('returns null and changes nothing when the recipe has no id', () => {
+    const storage = storageWith({ recipes: [RECIPE] })
+    expect(saveRecipe({ ...RECIPE, id: ' ' }, storage)).toBeNull()
+    expect(loadState(storage).recipes).toEqual([RECIPE])
+  })
+
+  it('returns null when storage is full or missing', () => {
+    expect(saveRecipe(RECIPE, new FullStorage())).toBeNull()
+    expect(saveRecipe(RECIPE, undefined)).toBeNull()
+  })
+})
+
+describe('deleteRecipe', () => {
+  it('removes the recipe and keeps the others', () => {
+    const other: Recipe = { ...RECIPE, id: 'r2', title: 'Jam' }
+    const storage = storageWith({ recipes: [RECIPE, other] })
+    expect(deleteRecipe('r1', storage)).toEqual({ recipes: [other] })
+    expect(loadState(storage).recipes).toEqual([other])
+  })
+
+  it('can remove the last recipe', () => {
+    const storage = storageWith({ recipes: [RECIPE] })
+    expect(deleteRecipe('r1', storage)).toEqual({ recipes: [] })
+  })
+
+  it('returns null when storage is full or missing', () => {
+    expect(deleteRecipe('r1', new FullStorage())).toBeNull()
+    expect(deleteRecipe('r1', undefined)).toBeNull()
   })
 })
