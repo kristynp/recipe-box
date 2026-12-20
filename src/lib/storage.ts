@@ -1,11 +1,21 @@
 // The only module that touches localStorage (and sessionStorage). Everything else reads and
 // writes recipes through loadState/saveState (or saveRecipe/deleteRecipe), so the backing
-// store can be swapped out later (sync). Pasted recipe text is kept in sessionStorage only,
-// so it survives a reload but not the end of the browser session.
+// store can be swapped out later. Pasted recipe text is kept in sessionStorage only, so it
+// survives a reload but not the end of the browser session. Sync settings, the GitHub token
+// and sync state each have their own localStorage key; the token is never exported or
+// written anywhere else.
 
 import { sanitizeAmount } from './amount'
 import { newId } from './id'
 import { sourceLink, type Ingredient, type Recipe, type Step } from './recipe'
+import {
+  emptySyncState,
+  markDeleted,
+  markSaved,
+  syncStateFromJson,
+  syncStateToJson,
+  type SyncState,
+} from './syncState'
 
 export const STORAGE_KEY = 'recipe-box:v1'
 
@@ -21,7 +31,7 @@ export function defaultState(): AppState {
 }
 
 /** The browser's localStorage, or undefined if it is missing or blocked. */
-function browserStorage(): StorageLike | undefined {
+function browserStorage(): Storage | undefined {
   try {
     return typeof window === 'undefined' ? undefined : window.localStorage
   } catch {
@@ -31,7 +41,7 @@ function browserStorage(): StorageLike | undefined {
 }
 
 /** The browser's sessionStorage, or undefined if it is missing or blocked. */
-function browserSession(): StorageLike | undefined {
+function browserSession(): Storage | undefined {
   try {
     return typeof window === 'undefined' ? undefined : window.sessionStorage
   } catch {
@@ -182,8 +192,9 @@ export function withoutRecipe(state: AppState, id: string): AppState {
 }
 
 /**
- * Adds or updates one recipe (matched by id) in saved state. Returns the new state, or null
- * if the recipe has no id or could not be saved; on failure nothing is changed.
+ * Adds or updates one recipe (matched by id) in saved state, and marks it as changed for
+ * sync. Returns the new state, or null if the recipe has no id or could not be saved; on
+ * failure the recipes are unchanged.
  */
 export function saveRecipe(
   recipe: Recipe,
@@ -192,15 +203,21 @@ export function saveRecipe(
   const clean = sanitizeRecipe(recipe)
   if (!clean) return null
   const next = withRecipe(loadState(storage), clean)
+  // The sync mark goes first: a change saved without it could be overwritten by a sync.
+  if (!saveSyncState(markSaved(loadSyncState(storage), clean.id), storage)) return null
   return saveState(next, storage) ? next : null
 }
 
-/** Removes one recipe from saved state. Returns the new state, or null if it could not be saved. */
+/**
+ * Removes one recipe from saved state, and remembers to delete it from the sync repo.
+ * Returns the new state, or null if it could not be saved.
+ */
 export function deleteRecipe(
   id: string,
   storage: StorageLike | undefined = browserStorage(),
 ): AppState | null {
   const next = withoutRecipe(loadState(storage), id)
+  if (!saveSyncState(markDeleted(loadSyncState(storage), id), storage)) return null
   return saveState(next, storage) ? next : null
 }
 
@@ -220,6 +237,114 @@ export function savePasteText(text: string, storage: StorageLike | undefined = b
   if (!storage) return false
   try {
     storage.setItem(PASTE_KEY, text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Sync
+
+export const SYNC_STATE_KEY = 'recipe-box:sync-state'
+export const SYNC_SETTINGS_KEY = 'recipe-box:sync-settings'
+/** The GitHub token, on its own key so it is easy to forget and never mixed into other data. */
+export const SYNC_TOKEN_KEY = 'recipe-box:sync-token'
+
+/** Which repo to sync with. The token is kept apart, under SYNC_TOKEN_KEY. */
+export type SyncSettings = { owner: string; repo: string }
+
+/** Storage that can also forget a key, for disconnecting. */
+export type RemovableStorage = StorageLike & Pick<Storage, 'removeItem'>
+
+/** This device's sync state. Missing or corrupt data reads as empty; never throws. */
+export function loadSyncState(storage: StorageLike | undefined = browserStorage()): SyncState {
+  try {
+    const text = storage?.getItem(SYNC_STATE_KEY) ?? null
+    return text === null ? emptySyncState() : syncStateFromJson(JSON.parse(text))
+  } catch {
+    return emptySyncState()
+  }
+}
+
+export function saveSyncState(
+  state: SyncState,
+  storage: StorageLike | undefined = browserStorage(),
+): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(SYNC_STATE_KEY, JSON.stringify(syncStateToJson(state)))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Saves the recipes and sync state a sync ended with. False if either couldn't be saved. */
+export function saveSynced(
+  recipes: readonly Recipe[],
+  state: SyncState,
+  storage: StorageLike | undefined = browserStorage(),
+): boolean {
+  return saveState({ recipes: [...recipes] }, storage) && saveSyncState(state, storage)
+}
+
+/** The repo to sync with, or null if this device isn't connected (or the data is bad). */
+export function loadSyncSettings(
+  storage: StorageLike | undefined = browserStorage(),
+): SyncSettings | null {
+  try {
+    const raw: unknown = JSON.parse(storage?.getItem(SYNC_SETTINGS_KEY) ?? 'null')
+    if (!isRecord(raw) || typeof raw.owner !== 'string' || typeof raw.repo !== 'string') return null
+    if (raw.owner === '' || raw.repo === '') return null
+    return { owner: raw.owner, repo: raw.repo }
+  } catch {
+    return null
+  }
+}
+
+export function saveSyncSettings(
+  settings: SyncSettings,
+  storage: StorageLike | undefined = browserStorage(),
+): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(SYNC_SETTINGS_KEY, JSON.stringify({ owner: settings.owner, repo: settings.repo }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The GitHub token saved on this device, or '' if none. */
+export function loadSyncToken(storage: StorageLike | undefined = browserStorage()): string {
+  try {
+    return storage?.getItem(SYNC_TOKEN_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveSyncToken(token: string, storage: StorageLike | undefined = browserStorage()): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(SYNC_TOKEN_KEY, token)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Forgets the token and the repo settings on this device. Recipes stay, and so does the
+ * sync state: it holds no secrets, and is tied to the repo's id, so connecting to the same
+ * repo again keeps edits and deletes not yet sent, while another repo starts afresh.
+ * False if something couldn't be removed.
+ */
+export function clearSync(storage: RemovableStorage | undefined = browserStorage()): boolean {
+  if (!storage) return false
+  try {
+    storage.removeItem(SYNC_TOKEN_KEY)
+    storage.removeItem(SYNC_SETTINGS_KEY)
     return true
   } catch {
     return false

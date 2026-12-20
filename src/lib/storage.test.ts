@@ -1,18 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import type { Recipe } from './recipe'
 import { SAMPLE_RECIPE } from './sampleRecipe'
+import { emptySyncState, type SyncState } from './syncState'
 import {
+  clearSync,
   defaultState,
   deleteRecipe,
   loadPasteText,
   loadState,
+  loadSyncSettings,
+  loadSyncState,
+  loadSyncToken,
   newRecipeId,
   PASTE_KEY,
   sanitizeRecipe,
   saveRecipe,
   savePasteText,
   saveState,
+  saveSynced,
+  saveSyncSettings,
+  saveSyncState,
+  saveSyncToken,
   STORAGE_KEY,
+  SYNC_SETTINGS_KEY,
+  SYNC_STATE_KEY,
+  SYNC_TOKEN_KEY,
   type StorageLike,
   UNKNOWN_UPDATED_AT,
   withoutRecipe,
@@ -26,6 +38,12 @@ class MemoryStorage implements StorageLike {
   }
   setItem(key: string, value: string): void {
     this.data.set(key, value)
+  }
+  removeItem(key: string): void {
+    this.data.delete(key)
+  }
+  keys(): string[] {
+    return [...this.data.keys()]
   }
 }
 
@@ -301,5 +319,113 @@ describe('updatedAt', () => {
     const { updatedAt: _u, ...old } = RECIPE
     const storage = storageWith({ recipes: [old] })
     expect(loadState(storage).recipes).toEqual([{ ...RECIPE, updatedAt: UNKNOWN_UPDATED_AT }])
+  })
+})
+
+describe('sync state', () => {
+  const synced: SyncState = {
+    ...emptySyncState('cook/my-recipes'),
+    bases: new Map([['r1', 'sha1']]),
+    lastSyncedAt: '2026-12-20T10:00:00.000Z',
+  }
+
+  it('round trips under its own key', () => {
+    const storage = new MemoryStorage()
+    expect(saveSyncState(synced, storage)).toBe(true)
+    expect(storage.keys()).toEqual([SYNC_STATE_KEY])
+    expect(loadSyncState(storage)).toEqual(synced)
+  })
+
+  it('reads missing or corrupt state as empty', () => {
+    expect(loadSyncState(new MemoryStorage())).toEqual(emptySyncState())
+    const storage = new MemoryStorage()
+    storage.setItem(SYNC_STATE_KEY, '{oops')
+    expect(loadSyncState(storage)).toEqual(emptySyncState())
+    expect(loadSyncState(undefined)).toEqual(emptySyncState())
+  })
+
+  it('marks a saved recipe as changed', () => {
+    const storage = new MemoryStorage()
+    saveSyncState(synced, storage)
+    saveRecipe({ ...RECIPE, title: 'New' }, storage)
+    expect([...loadSyncState(storage).dirty]).toEqual(['r1'])
+  })
+
+  it('leaves a tombstone for a deleted recipe that was synced', () => {
+    const storage = storageWith({ recipes: [RECIPE] })
+    saveSyncState(synced, storage)
+    deleteRecipe('r1', storage)
+    expect([...loadSyncState(storage).tombstones]).toEqual(['r1'])
+    expect(loadSyncState(storage).bases.get('r1')).toBe('sha1')
+  })
+
+  it('saves nothing when the sync mark cannot be saved', () => {
+    const storage = storageWith({ recipes: [RECIPE] })
+    let calls = 0
+    const failing: StorageLike = {
+      getItem: (key) => storage.getItem(key),
+      setItem: (key, value) => {
+        calls++
+        if (key === SYNC_STATE_KEY) throw new Error('full')
+        storage.setItem(key, value)
+      },
+    }
+    expect(saveRecipe({ ...RECIPE, title: 'New' }, failing)).toBeNull()
+    expect(deleteRecipe('r1', failing)).toBeNull()
+    expect(loadState(storage).recipes).toEqual([RECIPE])
+    expect(calls).toBe(2)
+  })
+
+  it('saves the recipes and state a sync ended with', () => {
+    const storage = new MemoryStorage()
+    expect(saveSynced([RECIPE], synced, storage)).toBe(true)
+    expect(loadState(storage).recipes).toEqual([RECIPE])
+    expect(loadSyncState(storage)).toEqual(synced)
+    expect(saveSynced([RECIPE], synced, new FullStorage())).toBe(false)
+  })
+})
+
+describe('sync settings and token', () => {
+  it('keeps the token under its own key, apart from the settings and recipes', () => {
+    const storage = new MemoryStorage()
+    expect(saveSyncToken('github_pat_abc', storage)).toBe(true)
+    expect(saveSyncSettings({ owner: 'cook', repo: 'my-recipes' }, storage)).toBe(true)
+    expect(SYNC_TOKEN_KEY).toBe('recipe-box:sync-token')
+    expect(storage.getItem(SYNC_TOKEN_KEY)).toBe('github_pat_abc')
+    expect(storage.getItem(SYNC_SETTINGS_KEY)).not.toContain('github_pat_abc')
+    expect(loadSyncToken(storage)).toBe('github_pat_abc')
+    expect(loadSyncSettings(storage)).toEqual({ owner: 'cook', repo: 'my-recipes' })
+  })
+
+  it('never puts the token in saved recipes', () => {
+    const storage = new MemoryStorage()
+    saveSyncToken('github_pat_abc', storage)
+    saveRecipe(RECIPE, storage)
+    expect(storage.getItem(STORAGE_KEY)).not.toContain('github_pat_abc')
+    expect(storage.getItem(SYNC_STATE_KEY)).not.toContain('github_pat_abc')
+  })
+
+  it('reads missing or bad settings as not connected', () => {
+    const storage = new MemoryStorage()
+    expect(loadSyncSettings(storage)).toBeNull()
+    expect(loadSyncToken(storage)).toBe('')
+    storage.setItem(SYNC_SETTINGS_KEY, '{"owner":"","repo":"r"}')
+    expect(loadSyncSettings(storage)).toBeNull()
+    storage.setItem(SYNC_SETTINGS_KEY, 'nope')
+    expect(loadSyncSettings(storage)).toBeNull()
+    expect(saveSyncToken('t', undefined)).toBe(false)
+    expect(saveSyncSettings({ owner: 'a', repo: 'b' }, new FullStorage())).toBe(false)
+  })
+
+  it('clearSync forgets the token and settings, and keeps the recipes and sync state', () => {
+    const storage = storageWith({ recipes: [RECIPE] })
+    saveSyncToken('github_pat_abc', storage)
+    saveSyncSettings({ owner: 'cook', repo: 'my-recipes' }, storage)
+    saveSyncState(emptySyncState('cook/my-recipes', 7), storage)
+    expect(clearSync(storage)).toBe(true)
+    expect(storage.keys()).toEqual([STORAGE_KEY, SYNC_STATE_KEY])
+    expect(loadSyncState(storage).repoId).toBe(7)
+    expect(loadState(storage).recipes).toEqual([RECIPE])
+    expect(clearSync(undefined)).toBe(false)
   })
 })
