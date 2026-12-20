@@ -1,0 +1,387 @@
+// Reading pasted recipe text into a draft for the editor. Pure and forgiving: it never
+// throws, and anything it isn't sure about goes on a short list of things to check.
+//
+// How the text is read:
+// - Sections start at heading lines: "Ingredients", "Directions", "Instructions", "Method",
+//   "Steps", "Preparation" or "Notes", in any case, with an optional colon and markdown
+//   marks ("## Ingredients", "**Steps:**").
+// - Title: the first line before any section that isn't metadata (below), unless it reads
+//   like an ingredient or is very long.
+// - Metadata, outside the steps and notes: "Serves 4", "Servings: 4", "Yield: 4 servings"
+//   and "Makes 12" set the servings when they hold one whole number (otherwise the line
+//   goes to the notes). Time lines ("Prep time: 10 minutes") go to the notes. The first
+//   http(s) link on a line of its own ("Source: https://...") is the source.
+// - Ingredients: one per line (see parseIngredientLine). A sub-heading such as
+//   "For the sauce:" is added to the note of each ingredient after it, until the next one.
+// - Steps: numbered lines ("1.", "2)", "Step 3") each start a step, with unnumbered lines
+//   joining the step before them; without numbers, paragraphs separated by blank lines are
+//   steps, or each line is one if there are no blank lines. A "For the sauce:" line in the
+//   steps is put in front of the next step.
+// - Without an ingredients heading (or a steps heading), the lines are sorted by a best
+//   guess: lines that start with an amount are ingredients, the first sentence after them
+//   starts the steps, and text before any ingredient is kept in the notes.
+// - Steps get suggested ingredient marks, except where a step may use only part of an
+//   ingredient (see autoMark).
+
+import { FRACTION_GLYPHS } from './amount'
+import { marksReminder, suggestMarks } from './autoMark'
+import { newIds } from './id'
+import { parseIngredientLine, stripListMark } from './ingredientLine'
+import { sourceLink } from './recipe'
+import { newIngredientRow, newStepRow, type IngredientRow, type RecipeForm, type StepRow } from './recipeForm'
+import { stripEnds } from './text'
+
+/** Longer pastes are refused, so a stray huge paste can't freeze the page. */
+export const MAX_PASTE_LENGTH = 50_000
+
+export type ParseResult = { ok: true; form: RecipeForm; checks: string[] } | { ok: false; error: string }
+
+type Section = 'ingredients' | 'steps' | 'notes'
+
+const SECTION_WORDS: Record<string, Section> = {
+  ingredient: 'ingredients',
+  ingredients: 'ingredients',
+  direction: 'steps',
+  directions: 'steps',
+  instruction: 'steps',
+  instructions: 'steps',
+  method: 'steps',
+  step: 'steps',
+  steps: 'steps',
+  preparation: 'steps',
+  note: 'notes',
+  notes: 'notes',
+}
+
+/** The line without markdown heading marks, emphasis marks or a trailing colon. */
+function plainHeading(line: string): string {
+  return stripEnds(line, '#*_ ', '#*_: ')
+}
+
+function sectionOf(line: string): Section | null {
+  return SECTION_WORDS[plainHeading(line).toLowerCase()] ?? null
+}
+
+const SERVINGS_LINE = /^(?:serves|servings|yields?|makes)\b\s*:?\s*(.*)$/i
+const TIME_LINE = /^(?:prep|cook|cooking|bake|baking|total|active|inactive)\s+time\b/i
+const LINK_LINE = /^(?:(?:source|from|adapted from|recipe from)\s*:?\s*)?(https?:\/\/\S+)$/i
+const NUMBERS = new RegExp(`\\d+(?:[./⁄]\\d+)?|[${FRACTION_GLYPHS}]`, 'g')
+
+/** The servings in "Serves 4" or "Yield: 4 servings", or null without one whole number. */
+function servingsFrom(rest: string): number | null {
+  const numbers = rest.match(NUMBERS) ?? []
+  if (numbers.length !== 1 || !/^\d+$/.test(numbers[0])) return null
+  const n = Number(numbers[0])
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+const STEP_NUMBER = /^(?:step\s*\d+\b\s*[:.)-]?|\d{1,3}\s*[.)](?=\s|$))\s*/i
+const SENTENCE_END = /[.!?]["'”’)]?$/
+
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length
+}
+
+/** "For the sauce:" or "### Topping": a short label inside a section, not an item. */
+function subHeading(line: string): string | null {
+  const isMarkdown = /^#{1,6}\s/.test(line) || /^(\*\*|__).+(\*\*|__):?$/.test(line)
+  const text = plainHeading(stripListMark(line))
+  if (text === '' || wordCount(text) > 6 || STEP_NUMBER.test(text)) return null
+  const isLabel = stripEnds(line, '', '*_').endsWith(':')
+  const isFor = /^for\s/i.test(text) && !/[,:]/.test(text) && !SENTENCE_END.test(text)
+  if (isMarkdown || isLabel || isFor) {
+    if (parseIngredientLine(text).amount !== '') return null
+    return text
+  }
+  return null
+}
+
+/** True for "2 cups flour" but not "10 minutes before serving, toss the salad." */
+function looksLikeIngredient(line: string): boolean {
+  const text = stripListMark(line)
+  if (parseIngredientLine(text).amount === '') return false
+  return !(SENTENCE_END.test(text) && wordCount(text) >= 8)
+}
+
+/** A short item without an amount, such as "Salt" or "Fresh basil, to serve". */
+function looksLikeShortItem(line: string): boolean {
+  const text = stripListMark(line)
+  return wordCount(text) <= 6 && !SENTENCE_END.test(text) && !text.endsWith(':')
+}
+
+type Sorted = { ingredients: string[]; steps: string[]; notes: string[] }
+
+/**
+ * The best guess for lines without the headings to sort them. Before any ingredient, lines
+ * are notes; then lines with an amount (and short items among them) are ingredients; the
+ * first other line starts the steps. With no ingredients at all, the notes become steps.
+ */
+function guess(lines: readonly string[], start: 'intro' | 'ingredients'): Sorted {
+  const sorted: Sorted = { ingredients: [], steps: [], notes: [] }
+  let phase: 'intro' | 'ingredients' | 'steps' = start
+  for (const line of lines) {
+    if (phase !== 'steps') {
+      if (line === '') continue
+      const numberedStep = STEP_NUMBER.test(line) && !looksLikeIngredient(line)
+      if (!numberedStep && looksLikeIngredient(line)) {
+        sorted.ingredients.push(line)
+        phase = 'ingredients'
+        continue
+      }
+      if (phase === 'ingredients' && !numberedStep && (subHeading(line) || looksLikeShortItem(line))) {
+        sorted.ingredients.push(line)
+        continue
+      }
+      if (phase === 'intro' && !numberedStep) {
+        sorted.notes.push(line)
+        continue
+      }
+      phase = 'steps'
+    }
+    sorted.steps.push(line)
+  }
+  if (start === 'intro' && sorted.ingredients.length === 0) {
+    return { ingredients: [], steps: [...sorted.notes, ...sorted.steps], notes: [] }
+  }
+  return sorted
+}
+
+/** Step texts from the lines of a steps section (blank lines included). */
+export function splitSteps(lines: readonly string[]): string[] {
+  // Each step as a list of parts, joined at the end (joining as it goes is slow for a
+  // long paragraph).
+  const steps: string[][] = []
+  let current: string[] | null = null
+  let prefix = ''
+  const start = (text: string) => {
+    current = prefix ? [`${prefix}:`, text] : [text]
+    prefix = ''
+    steps.push(current)
+  }
+  const add = (text: string) => {
+    if (current === null) start(text)
+    else current.push(text)
+  }
+
+  const numbered = lines.some((line) => STEP_NUMBER.test(line))
+  const first = lines.findIndex((line) => line !== '')
+  const last = lines.findLastIndex((line) => line !== '')
+  const paragraphs = !numbered && lines.some((line, i) => line === '' && i > first && i < last)
+  for (const line of lines) {
+    if (line === '') {
+      current = null
+      continue
+    }
+    const label = subHeading(line)
+    if (label && !STEP_NUMBER.test(line)) {
+      prefix = label
+      current = null
+      continue
+    }
+    if (numbered) {
+      const m = STEP_NUMBER.exec(line)
+      if (m) start(line.slice(m[0].length).trim())
+      else add(line)
+    } else if (paragraphs) {
+      const text = stripListMark(line)
+      if (text !== line.trim()) start(text)
+      else add(text)
+    } else start(stripListMark(line))
+  }
+  return steps.map((parts) => parts.filter(Boolean).join(' ').trim()).filter(Boolean)
+}
+
+/**
+ * Pasted text as lines: each trimmed, with runs of spaces, tabs and no-break spaces made
+ * one space (which also keeps the line regexes fast) and zero-width spaces removed.
+ */
+export function toLines(text: string): string[] {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim())
+}
+
+export function unreadableCheck(line: string): string {
+  return `“${line}” couldn't be read as an ingredient, so it is kept whole as the name.`
+}
+
+/**
+ * Ingredient rows (without ids) from lines of text, one per line. Blank lines are skipped;
+ * a sub-heading such as "For the sauce:" is added to the note of each ingredient after it.
+ * `unreadable` lists the lines that couldn't be read, which are kept whole as the name.
+ */
+export function readIngredientLines(lines: readonly string[]): {
+  rows: Omit<IngredientRow, 'id'>[]
+  unreadable: string[]
+} {
+  const rows: Omit<IngredientRow, 'id'>[] = []
+  const unreadable: string[] = []
+  let group = ''
+  for (const line of lines) {
+    if (line === '') continue
+    const label = subHeading(line)
+    if (label) {
+      // "For the sauce" reads as part of a note: "minced, for the sauce".
+      group = /^for\s/i.test(label) ? `f${label.slice(1)}` : label
+      continue
+    }
+    const read = parseIngredientLine(line)
+    if (!read.readable) unreadable.push(read.name)
+    const note = [read.note, group].filter(Boolean).join(', ')
+    rows.push({ amount: read.amount, unit: read.unit, name: read.name, note })
+  }
+  return { rows, unreadable }
+}
+
+/** "Paste a recipe first.", a length error, or null if the text can be read. */
+export function pasteError(text: string): string | null {
+  if (text.trim() === '') return 'Paste a recipe first.'
+  return text.length > MAX_PASTE_LENGTH ? tooLongError(text.length) : null
+}
+
+/** The error for pasted text over MAX_PASTE_LENGTH characters. */
+export function tooLongError(length: number): string {
+  const limit = MAX_PASTE_LENGTH.toLocaleString('en-US')
+  return `That text is too long to read (${length.toLocaleString('en-US')} characters). Paste one recipe, up to ${limit} characters.`
+}
+
+/**
+ * Reads pasted recipe text into the editor's form, with a list of things to check: lines
+ * that couldn't be read as ingredients, a missing title, no ingredients or steps found, and
+ * ingredients no step mentions. Fails with an error for empty or too-long text, or text
+ * with no ingredients and no steps. Never throws.
+ */
+export function parseRecipe(pasted: string): ParseResult {
+  const tooLong = pasteError(pasted)
+  if (tooLong) return { ok: false, error: tooLong }
+
+  const lines = toLines(pasted)
+
+  // Split into blocks at section headings. The first block (before any heading) has none.
+  const blocks: { section: Section | null; lines: string[] }[] = [{ section: null, lines: [] }]
+  for (const line of lines) {
+    const section = line === '' ? null : sectionOf(line)
+    if (section) blocks.push({ section, lines: [] })
+    else blocks[blocks.length - 1].lines.push(line)
+  }
+  const has = (section: Section) => blocks.some((block) => block.section === section)
+
+  let title = ''
+  let titleDone = false
+  let servings = ''
+  let source = ''
+  const notes: string[] = []
+
+  /** Takes metadata lines out of a block, keeping what they say. */
+  function withoutMetadata(block: (typeof blocks)[number]): string[] {
+    const kept: string[] = []
+    for (const line of block.lines) {
+      const text = stripListMark(line)
+      const link = LINK_LINE.exec(text)
+      if (block.section !== 'notes' && link) {
+        if (!source && sourceLink(link[1])) source = link[1]
+        else notes.push(text)
+        continue
+      }
+      if (block.section === null || block.section === 'ingredients') {
+        const serves = SERVINGS_LINE.exec(text)
+        if (serves && wordCount(text) <= 6) {
+          const n = servingsFrom(serves[1])
+          if (n !== null && !servings) servings = String(n)
+          else notes.push(text)
+          continue
+        }
+        if (TIME_LINE.test(text)) {
+          notes.push(text)
+          continue
+        }
+      }
+      if (block.section === null && !titleDone && line !== '') {
+        // Only the first content line can be the title.
+        titleDone = true
+        const candidate = plainHeading(line)
+        if (candidate !== '' && candidate.length <= 100 && !looksLikeIngredient(candidate)) {
+          title = candidate
+          continue
+        }
+      }
+      kept.push(line)
+    }
+    return kept
+  }
+
+  const ingredientLines: string[] = []
+  const stepLines: string[] = []
+  const noteLines: string[] = []
+  for (const block of blocks) {
+    const rest = withoutMetadata(block)
+    if (block.section === null) {
+      if (has('ingredients')) noteLines.push(...rest)
+      else {
+        const sorted = guess(rest, 'intro')
+        noteLines.push(...sorted.notes)
+        ingredientLines.push(...sorted.ingredients)
+        stepLines.push(...sorted.steps, '')
+      }
+    } else if (block.section === 'ingredients') {
+      if (has('steps')) ingredientLines.push(...rest)
+      else {
+        const sorted = guess(rest, 'ingredients')
+        ingredientLines.push(...sorted.ingredients)
+        stepLines.push(...sorted.steps, '')
+        noteLines.push(...sorted.notes)
+      }
+    } else if (block.section === 'steps') stepLines.push(...rest, '')
+    else noteLines.push(...rest, '')
+  }
+
+  // Ingredients
+  const read = readIngredientLines(ingredientLines)
+  const ingredientIds = newIds('ingredient', read.rows.length)
+  const ingredients: IngredientRow[] = read.rows.map((row, i) => ({ id: ingredientIds[i], ...row }))
+
+  // Steps, with suggested marks
+  const unreadable = new Set(read.unreadable)
+  const markable = read.rows.filter((row) => !unreadable.has(row.name))
+  const marked = suggestMarks(splitSteps(stepLines), markable)
+  const stepIds = newIds('step', marked.steps.length)
+  const steps: StepRow[] = marked.steps.map((text, i) => ({ id: stepIds[i], text }))
+
+  if (ingredients.length === 0 && steps.length === 0) {
+    return {
+      ok: false,
+      error: "Couldn't find any ingredients or steps. Check that the text has them, one per line.",
+    }
+  }
+
+  const checks: string[] = []
+  if (!title) checks.push('No title found. Add one before saving.')
+  checks.push(...read.unreadable.map(unreadableCheck))
+  if (ingredients.length === 0) checks.push('No ingredients found.')
+  if (steps.length === 0) checks.push('No steps found.')
+  else {
+    checks.push(...marked.checks)
+    if (marked.unmentioned.length > 0) checks.push(`No step mentions: ${marked.unmentioned.join(', ')}.`)
+    const reminder = marksReminder(marked.markedSteps)
+    if (reminder) checks.push(reminder)
+  }
+
+  const notesText = noteLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return {
+    ok: true,
+    form: {
+      title,
+      servings,
+      source,
+      tags: '',
+      notes: [notes.join('\n'), notesText].filter(Boolean).join('\n\n'),
+      ingredients: ingredients.length > 0 ? ingredients : [newIngredientRow([])],
+      steps: steps.length > 0 ? steps : [newStepRow([])],
+    },
+    checks,
+  }
+}

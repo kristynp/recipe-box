@@ -103,7 +103,8 @@ export function parseTags(text: string): string[] {
   return [...new Set(tags.filter(Boolean))]
 }
 
-function isBlankRow(row: IngredientRow): boolean {
+/** True if every field of an ingredient row is empty (or only spaces). */
+export function isBlankRow(row: IngredientRow): boolean {
   return [row.amount, row.unit, row.name, row.note].every((value) => value.trim() === '')
 }
 
