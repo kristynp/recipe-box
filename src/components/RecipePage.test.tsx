@@ -26,6 +26,7 @@ const RECIPE: Recipe = {
     { id: 's1', text: 'Whisk {flour}, {sugar: 1/4 cup} and {salt}.' },
     { id: 's2', text: 'Add {cinnamon} if you like, then {{cook}}.' },
   ],
+  updatedAt: '2026-01-02T03:04:05.000Z',
 }
 
 /** Renders inside <main>, as the app does, so landmark checks match the real page. */

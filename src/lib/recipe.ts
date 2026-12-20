@@ -29,6 +29,11 @@ export type Recipe = {
   notes: string
   ingredients: Ingredient[]
   steps: Step[]
+  /**
+   * When the recipe was last saved, as an ISO instant ("2026-12-20T15:04:05.000Z"). Sync
+   * metadata, not a calendar date: it picks the main copy when two devices changed a recipe.
+   */
+  updatedAt: string
 }
 
 /** "2 tbsp", "1 onion"-style text: the amount and unit that are present, joined. */

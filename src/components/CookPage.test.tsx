@@ -25,6 +25,7 @@ const RECIPE: Recipe = {
     { id: 's2', text: 'Melt {butter: 1 tbsp} in a pan.' },
     { id: 's3', text: 'Cook until golden.' },
   ],
+  updatedAt: '2026-01-02T03:04:05.000Z',
 }
 
 type MockSentinel = { released: boolean; release: ReturnType<typeof vi.fn> }

@@ -91,7 +91,7 @@ export default function App() {
   }
 
   function saveDraft(draft: RecipeDraft, id: string): boolean {
-    return saveAndGo({ ...draft, id }, recipeHref(id), 'Saved')
+    return saveAndGo({ ...draft, id, updatedAt: new Date().toISOString() }, recipeHref(id), 'Saved')
   }
 
   function changePasteText(text: string) {
@@ -116,7 +116,7 @@ export default function App() {
   }
 
   function copySample(): boolean {
-    const copy = { ...SAMPLE_RECIPE, id: newRecipeId(saved) }
+    const copy = { ...SAMPLE_RECIPE, id: newRecipeId(saved), updatedAt: new Date().toISOString() }
     return saveAndGo(copy, editHref(copy.id), 'Copy saved. You are now editing your copy.')
   }
 

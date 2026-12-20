@@ -16,6 +16,7 @@ const SAVED: Recipe = {
   notes: '',
   ingredients: [{ id: 'b', amount: { num: 2, den: 1 }, unit: 'slices', name: 'bread', note: '' }],
   steps: [{ id: 's', text: 'Toast {bread}.' }],
+  updatedAt: '2026-01-02T03:04:05.000Z',
 }
 
 function goTo(hash: string) {

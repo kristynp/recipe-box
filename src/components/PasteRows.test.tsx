@@ -21,6 +21,7 @@ const SCONES: Recipe = {
     { id: 'm', amount: { num: 3, den: 4 }, unit: 'cup', name: 'milk', note: '' },
   ],
   steps: [{ id: 's1', text: 'Rub the {butter: 3 tbsp} into the {flour}.' }],
+  updatedAt: '2026-01-02T03:04:05.000Z',
 }
 
 const field = (name: string) => screen.getByRole('textbox', { name })

@@ -20,8 +20,8 @@ export type RecipeForm = {
   steps: StepRow[]
 }
 
-/** A recipe without its id: the editor's result, given an id when it is saved. */
-export type RecipeDraft = Omit<Recipe, 'id'>
+/** A recipe without its id or save time: the editor's result, given both when it is saved. */
+export type RecipeDraft = Omit<Recipe, 'id' | 'updatedAt'>
 
 /**
  * A problem with one field. `field` names it: "title", "servings", "source",

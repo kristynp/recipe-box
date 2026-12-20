@@ -14,6 +14,7 @@ import {
   saveState,
   STORAGE_KEY,
   type StorageLike,
+  UNKNOWN_UPDATED_AT,
   withoutRecipe,
   withRecipe,
 } from './storage'
@@ -46,6 +47,7 @@ const RECIPE: Recipe = {
     { id: 'i2', amount: { from: { num: 1, den: 2 }, to: { num: 1, den: 1 } }, unit: 'tbsp', name: 'butter', note: 'soft' },
   ],
   steps: [{ id: 's1', text: 'Toast {bread}, then spread {butter}.' }],
+  updatedAt: '2026-01-02T03:04:05.000Z',
 }
 
 describe('defaultState', () => {
@@ -121,6 +123,7 @@ describe('sanitizeRecipe', () => {
       notes: '',
       ingredients: [],
       steps: [],
+      updatedAt: UNKNOWN_UPDATED_AT,
     })
   })
 
@@ -282,5 +285,21 @@ describe('loadPasteText / savePasteText', () => {
     expect(loadPasteText(throwing)).toBe('')
     expect(savePasteText('x', throwing)).toBe(false)
     expect(savePasteText('x', undefined)).toBe(false)
+  })
+})
+
+describe('updatedAt', () => {
+  it('keeps a valid save time', () => {
+    expect(sanitizeRecipe({ id: 'x', updatedAt: '2026-12-20T09:30:00.000Z' })?.updatedAt).toBe('2026-12-20T09:30:00.000Z')
+  })
+
+  it.each([undefined, 5, '', 'yesterday'])('migrates a recipe saved with updatedAt %j to the oldest time', (updatedAt) => {
+    expect(sanitizeRecipe({ id: 'x', updatedAt })?.updatedAt).toBe(UNKNOWN_UPDATED_AT)
+  })
+
+  it('migrates recipes saved before sync existed when they are loaded', () => {
+    const { updatedAt: _u, ...old } = RECIPE
+    const storage = storageWith({ recipes: [old] })
+    expect(loadState(storage).recipes).toEqual([{ ...RECIPE, updatedAt: UNKNOWN_UPDATED_AT }])
   })
 })

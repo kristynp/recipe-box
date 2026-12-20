@@ -25,6 +25,7 @@ const TOAST: Recipe = {
     { id: 's2', text: 'Spread {Butter: 1/2 tbsp} on each slice of {bread}.' },
     { id: 's3', text: 'Sprinkle with {salt}.' },
   ],
+  updatedAt: '2026-01-02T03:04:05.000Z',
 }
 
 function storeRecipes(...recipes: Recipe[]) {

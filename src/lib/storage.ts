@@ -87,6 +87,16 @@ function sanitizeServings(raw: unknown): number | null {
 }
 
 /**
+ * The save time recipes get when they have none (saved before sync existed) or a bad one:
+ * the oldest possible, so any recipe saved since counts as newer.
+ */
+export const UNKNOWN_UPDATED_AT = '1970-01-01T00:00:00.000Z'
+
+function sanitizeUpdatedAt(raw: unknown): string {
+  return typeof raw === 'string' && !Number.isNaN(Date.parse(raw)) ? raw : UNKNOWN_UPDATED_AT
+}
+
+/**
  * A recipe from stored data, or null if it has no id. Each field is checked separately, so
  * one bad value doesn't discard the rest of the recipe.
  */
@@ -103,6 +113,7 @@ export function sanitizeRecipe(raw: unknown): Recipe | null {
     notes: stringOr(raw.notes, ''),
     ingredients: sanitizeIngredients(raw.ingredients),
     steps: sanitizeSteps(raw.steps),
+    updatedAt: sanitizeUpdatedAt(raw.updatedAt),
   }
 }
 

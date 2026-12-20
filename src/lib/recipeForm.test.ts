@@ -242,7 +242,7 @@ describe('recipeToForm', () => {
     expect(form.tags).toBe('weeknight, vegetarian, one pan')
     expect(form.servings).toBe('4')
     const result = validateForm(form)
-    expect(result).toEqual({ ok: true, recipe: { ...SAMPLE_RECIPE, id: undefined } })
+    expect(result).toEqual({ ok: true, recipe: { ...SAMPLE_RECIPE, id: undefined, updatedAt: undefined } })
   })
 
   it('round-trips ranges, rare fractions and missing values', () => {
@@ -259,12 +259,13 @@ describe('recipeToForm', () => {
         { id: 'c', amount: null, unit: '', name: 'salt', note: '' },
       ],
       steps: [],
+      updatedAt: '2026-01-02T03:04:05.000Z',
     }
     const form = recipeToForm(recipe)
     expect(form.ingredients.map((r) => r.amount)).toEqual(['1½–2', '1 3/10', ''])
     expect(form.servings).toBe('')
     expect(form.source).toBe('')
-    const { id: _id, ...draft } = recipe
+    const { id: _id, updatedAt: _updatedAt, ...draft } = recipe
     expect(validateForm(form)).toEqual({ ok: true, recipe: draft })
   })
 })
