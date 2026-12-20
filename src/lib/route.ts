@@ -2,18 +2,24 @@
 //   #/                    the recipe list (also an empty hash)
 //   #/recipe/<id>         one recipe
 //   #/recipe/<id>/cook    cook mode for that recipe
+//   #/recipe/<id>/edit    the editor for that recipe
+//   #/new                 the editor for a new recipe
 
 export type Route =
   | { page: 'list' }
   | { page: 'recipe'; id: string }
   | { page: 'cook'; id: string }
+  | { page: 'edit'; id: string }
+  | { page: 'new' }
   | { page: 'notFound' }
 
-const RECIPE_PATH = /^\/recipe\/([^/]+)(\/cook)?\/?$/
+const RECIPE_PATH = /^\/recipe\/([^/]+)(?:\/(cook|edit))?\/?$/
+const NEW_PATH = /^\/new\/?$/
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '')
   if (path === '' || path === '/') return { page: 'list' }
+  if (NEW_PATH.test(path)) return { page: 'new' }
   const m = RECIPE_PATH.exec(path)
   if (!m) return { page: 'notFound' }
   let id: string
@@ -22,10 +28,14 @@ export function parseRoute(hash: string): Route {
   } catch {
     return { page: 'notFound' }
   }
-  return m[2] ? { page: 'cook', id } : { page: 'recipe', id }
+  if (m[2] === 'cook') return { page: 'cook', id }
+  if (m[2] === 'edit') return { page: 'edit', id }
+  return { page: 'recipe', id }
 }
 
 export const LIST_HREF = '#/'
+
+export const NEW_HREF = '#/new'
 
 export function recipeHref(id: string): string {
   return `#/recipe/${encodeURIComponent(id)}`
@@ -33,4 +43,8 @@ export function recipeHref(id: string): string {
 
 export function cookHref(id: string): string {
   return `${recipeHref(id)}/cook`
+}
+
+export function editHref(id: string): string {
+  return `${recipeHref(id)}/edit`
 }

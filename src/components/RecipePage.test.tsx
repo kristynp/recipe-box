@@ -77,6 +77,24 @@ describe('RecipePage', () => {
     expect(screen.getByRole('link', { name: 'All recipes' })).toHaveAttribute('href', '#/')
   })
 
+  it('links to the editor, except for the sample', () => {
+    renderPage(RECIPE)
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '#/recipe/r%201/edit')
+    cleanup()
+    renderPage(SAMPLE_RECIPE, true)
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
+  })
+
+  it('offers to copy the sample when it can', async () => {
+    render(
+      <main>
+        <RecipePage recipe={SAMPLE_RECIPE} isSample onCopy={() => true} />
+      </main>,
+    )
+    expect(screen.getByRole('button', { name: 'Make a copy to edit' })).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
   it('shows notes', () => {
     renderPage(RECIPE)
     expect(screen.getByRole('region', { name: 'Notes' })).toHaveTextContent('Rest the batter.')

@@ -1,5 +1,5 @@
 import { displayTitle, type Recipe } from '../lib/recipe'
-import { recipeHref } from '../lib/route'
+import { NEW_HREF, recipeHref } from '../lib/route'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
 
 const SAMPLE_TAG_ID = 'sample-tag'
@@ -10,6 +10,11 @@ export function RecipeList({ recipes, isSample }: Props) {
   return (
     <section className="card" aria-labelledby={PAGE_HEADING_ID}>
       <PageHeading>Recipes</PageHeading>
+      <p>
+        <a className="button" href={NEW_HREF}>
+          New recipe
+        </a>
+      </p>
       {isSample && (
         <p>You have no recipes yet. Here is a sample, to show how each step lists its amounts.</p>
       )}

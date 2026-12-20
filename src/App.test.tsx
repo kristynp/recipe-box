@@ -63,6 +63,11 @@ describe('recipe list', () => {
     expect(screen.queryByText(/You have no recipes yet/)).not.toBeInTheDocument()
   })
 
+  it('links to a new recipe', () => {
+    render(<App />)
+    expect(screen.getByRole('link', { name: 'New recipe' })).toHaveAttribute('href', '#/new')
+  })
+
   it('still shows the sample when stored data is corrupt', () => {
     localStorage.setItem(STORAGE_KEY, '{oops')
     render(<App />)

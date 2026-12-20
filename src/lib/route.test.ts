@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cookHref, LIST_HREF, parseRoute, recipeHref } from './route'
+import { cookHref, editHref, LIST_HREF, NEW_HREF, parseRoute, recipeHref } from './route'
 
 describe('parseRoute', () => {
   it.each(['', '#', '#/'])('reads %j as the list', (hash) => {
@@ -12,11 +12,18 @@ describe('parseRoute', () => {
     expect(parseRoute('#/recipe/abc/cook')).toEqual({ page: 'cook', id: 'abc' })
   })
 
+  it('reads edit and new routes', () => {
+    expect(parseRoute('#/recipe/abc/edit')).toEqual({ page: 'edit', id: 'abc' })
+    expect(parseRoute('#/recipe/abc/edit/')).toEqual({ page: 'edit', id: 'abc' })
+    expect(parseRoute('#/new')).toEqual({ page: 'new' })
+    expect(parseRoute('#/new/')).toEqual({ page: 'new' })
+  })
+
   it('decodes ids', () => {
     expect(parseRoute('#/recipe/a%20b%2Fc')).toEqual({ page: 'recipe', id: 'a b/c' })
   })
 
-  it.each(['#/nope', '#/recipe', '#/recipe/', '#/recipe/a/b', '#/recipe/a/cook/x', '#/recipe/%E0%A4%A'])(
+  it.each(['#/nope', '#/recipe', '#/recipe/', '#/recipe/a/b', '#/recipe/a/cook/x', '#/recipe/a/edit/x', '#/recipe/a/editor', '#/new/x', '#/newer', '#/recipe/%E0%A4%A'])(
     'reads %j as not found',
     (hash) => {
       expect(parseRoute(hash)).toEqual({ page: 'notFound' })
@@ -29,6 +36,8 @@ describe('hrefs', () => {
     const id = 'a b/c?d'
     expect(parseRoute(recipeHref(id))).toEqual({ page: 'recipe', id })
     expect(parseRoute(cookHref(id))).toEqual({ page: 'cook', id })
+    expect(parseRoute(editHref(id))).toEqual({ page: 'edit', id })
+    expect(parseRoute(NEW_HREF)).toEqual({ page: 'new' })
     expect(parseRoute(LIST_HREF)).toEqual({ page: 'list' })
   })
 })

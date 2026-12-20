@@ -7,35 +7,76 @@ import { useEffect, useRef, useState } from 'react'
 import { CookPage } from './components/CookPage'
 import { NotFound } from './components/NotFound'
 import { PAGE_HEADING_ID } from './components/PageHeading'
+import { RecipeEditor } from './components/RecipeEditor'
 import { RecipeList } from './components/RecipeList'
 import { RecipePage } from './components/RecipePage'
 import { useHash } from './hooks/useHash'
 import { displayTitle, type Recipe } from './lib/recipe'
-import { parseRoute, type Route } from './lib/route'
+import type { RecipeDraft } from './lib/recipeForm'
+import { editHref, LIST_HREF, parseRoute, recipeHref, type Route } from './lib/route'
 import { SAMPLE_RECIPE } from './lib/sampleRecipe'
-import { loadState } from './lib/storage'
+import { deleteRecipe, loadState, newRecipeId, saveRecipe } from './lib/storage'
 
 const APP_NAME = 'Recipe Box'
 
 function documentTitle(route: Route, recipe: Recipe | undefined): string {
   if (route.page === 'list') return APP_NAME
+  if (route.page === 'new') return `New recipe – ${APP_NAME}`
   if (!recipe) return `Page not found – ${APP_NAME}`
   const title = displayTitle(recipe)
-  return route.page === 'cook' ? `Cooking: ${title} – ${APP_NAME}` : `${title} – ${APP_NAME}`
+  if (route.page === 'cook') return `Cooking: ${title} – ${APP_NAME}`
+  if (route.page === 'edit') return `Edit: ${title} – ${APP_NAME}`
+  return `${title} – ${APP_NAME}`
+}
+
+/**
+ * Goes to another page in place of this one in the history, so Back skips the editor
+ * after a save, delete or copy. The hashchange that follows updates the app.
+ */
+function replacePage(href: string) {
+  window.location.replace(href)
 }
 
 export default function App() {
   const hash = useHash()
   const route = parseRoute(hash)
-  const [saved] = useState(() => loadState().recipes)
+  const [saved, setSaved] = useState(() => loadState().recipes)
+  // A polite announcement for the page it was made for ("Saved"), shown in a status region.
+  // Tied to that page's hash so it is cleared by moving on, and announced again next time.
+  const [notice, setNotice] = useState<{ hash: string; text: string } | null>(null)
   // With no saved recipes, the sample stands in so the app shows what it does.
   const isSample = saved.length === 0
   const recipes = isSample ? [SAMPLE_RECIPE] : saved
-  const recipe =
-    route.page === 'recipe' || route.page === 'cook'
-      ? recipes.find((r) => r.id === route.id)
-      : undefined
+  const recipe = 'id' in route ? recipes.find((r) => r.id === route.id) : undefined
   const title = documentTitle(route, recipe)
+
+  /** Saves a recipe, then goes to `href` and announces `text`. False if it couldn't be saved. */
+  function saveAndGo(next: Recipe, href: string, text: string): boolean {
+    const state = saveRecipe(next)
+    if (!state) return false
+    setSaved(state.recipes)
+    replacePage(href)
+    setNotice({ hash: window.location.hash, text })
+    return true
+  }
+
+  function saveDraft(draft: RecipeDraft, id: string): boolean {
+    return saveAndGo({ ...draft, id }, recipeHref(id), 'Saved')
+  }
+
+  function copySample(): boolean {
+    const copy = { ...SAMPLE_RECIPE, id: newRecipeId(saved) }
+    return saveAndGo(copy, editHref(copy.id), 'Copy saved. You are now editing your copy.')
+  }
+
+  function remove(target: Recipe): boolean {
+    const state = deleteRecipe(target.id)
+    if (!state) return false
+    setSaved(state.recipes)
+    replacePage(LIST_HREF)
+    setNotice({ hash: window.location.hash, text: `Deleted ${displayTitle(target)}` })
+    return true
+  }
 
   useEffect(() => {
     document.title = title
@@ -51,9 +92,30 @@ export default function App() {
 
   let page
   if (route.page === 'list') page = <RecipeList recipes={recipes} isSample={isSample} />
-  else if (route.page === 'recipe' && recipe) page = <RecipePage recipe={recipe} isSample={isSample} />
-  else if (route.page === 'cook' && recipe) page = <CookPage key={recipe.id} recipe={recipe} />
-  else page = <NotFound />
+  else if (route.page === 'recipe' && recipe) {
+    page = <RecipePage recipe={recipe} isSample={isSample} onCopy={copySample} />
+  } else if (route.page === 'cook' && recipe) page = <CookPage key={recipe.id} recipe={recipe} />
+  else if (route.page === 'new') {
+    page = (
+      <RecipeEditor
+        key="new"
+        recipe={null}
+        onSave={(draft) => saveDraft(draft, newRecipeId(saved))}
+        onCancel={() => replacePage(LIST_HREF)}
+      />
+    )
+  } else if (route.page === 'edit' && recipe && !isSample) {
+    // The sample can't be edited directly; its page offers to make a copy instead.
+    page = (
+      <RecipeEditor
+        key={recipe.id}
+        recipe={recipe}
+        onSave={(draft) => saveDraft(draft, recipe.id)}
+        onCancel={() => replacePage(recipeHref(recipe.id))}
+        onDelete={() => remove(recipe)}
+      />
+    )
+  } else page = <NotFound />
 
   return (
     <>
@@ -63,7 +125,12 @@ export default function App() {
           <p className="tagline">Your recipes in one place, with each step showing the amounts it needs.</p>
         </div>
       </header>
-      <main className="wrap">{page}</main>
+      <main className="wrap">
+        <p role="status" className="visually-hidden">
+          {notice?.hash === hash ? notice.text : ''}
+        </p>
+        {page}
+      </main>
     </>
   )
 }

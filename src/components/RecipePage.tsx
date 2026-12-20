@@ -1,13 +1,19 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { displayTitle, measureText, sourceLink, type Recipe } from '../lib/recipe'
-import { cookHref, LIST_HREF } from '../lib/route'
+import { cookHref, editHref, LIST_HREF } from '../lib/route'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
 import { StepText } from './StepText'
 
-type Props = { recipe: Recipe; isSample: boolean }
+type Props = {
+  recipe: Recipe
+  isSample: boolean
+  /** Saves a copy of the sample and opens it in the editor; false if it couldn't be saved. */
+  onCopy?: () => boolean
+}
 
-export function RecipePage({ recipe, isSample }: Props) {
+export function RecipePage({ recipe, isSample, onCopy }: Props) {
   const id = useId()
+  const [copyFailed, setCopyFailed] = useState(false)
   const link = sourceLink(recipe.source)
   return (
     <article className="card" aria-labelledby={PAGE_HEADING_ID}>
@@ -27,10 +33,27 @@ export function RecipePage({ recipe, isSample }: Props) {
       )}
       {recipe.tags.length > 0 && <p className="meta">Tags: {recipe.tags.join(', ')}</p>}
 
-      <p>
+      <div className="actions">
         <a className="button" href={cookHref(recipe.id)}>
           Start cooking
         </a>
+        {!isSample && (
+          <a className="button button-secondary" href={editHref(recipe.id)}>
+            Edit
+          </a>
+        )}
+        {isSample && onCopy && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setCopyFailed(!onCopy())}
+          >
+            Make a copy to edit
+          </button>
+        )}
+      </div>
+      <p role="status" className="problem-status">
+        {copyFailed && "Couldn't save a copy. This browser's storage may be full or turned off."}
       </p>
 
       <section aria-labelledby={`${id}-ingredients`}>
