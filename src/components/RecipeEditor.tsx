@@ -19,12 +19,14 @@ import {
   type RecipeForm,
   type RenameStart,
 } from '../lib/recipeForm'
+import { pasteIngredients, pasteSteps, type PasteIntoResult } from '../lib/pasteInto'
 import { insertMark } from '../lib/stepMarks'
 import { textareaRows } from '../lib/textareaRows'
 import { ConfirmPanel } from './ConfirmPanel'
 import { ErrorSummary } from './ErrorSummary'
 import { IngredientRows, type IngredientPart } from './IngredientRows'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
+import { PasteRows, type PasteRowsResult } from './PasteRows'
 import { StepRows } from './StepRows'
 import { TextField } from './TextField'
 
@@ -38,12 +40,18 @@ const CANCEL_ID = 'edit-cancel'
 const CANCEL_QUESTION_ID = 'edit-cancel-question'
 const DELETE_ID = 'edit-delete'
 const DELETE_QUESTION_ID = 'edit-delete-question'
+const CHECKS_TITLE_ID = 'edit-checks-title'
 
 const STORAGE_PROBLEM = "Couldn't save to this browser. Its storage may be full or turned off."
 
 type Props = {
   /** The recipe to edit, or null for a new one. */
   recipe: Recipe | null
+  /**
+   * For a new recipe read from pasted text: the form to start from, and things the reader
+   * wasn't sure of, listed at the top.
+   */
+  draft?: { form: RecipeForm; checks: readonly string[] }
   /** Saves the recipe and leaves the page; returns false if it could not be saved. */
   onSave: (draft: RecipeDraft) => boolean
   /** Leaves the page without saving. */
@@ -53,8 +61,10 @@ type Props = {
 }
 
 /** The page for creating or editing a recipe. The form logic lives in lib/recipeForm. */
-export function RecipeEditor({ recipe, onSave, onCancel, onDelete }: Props) {
-  const [initial] = useState<RecipeForm>(() => (recipe ? recipeToForm(recipe) : emptyForm()))
+export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Props) {
+  const [initial] = useState<RecipeForm>(() =>
+    recipe ? recipeToForm(recipe) : (draft?.form ?? emptyForm()),
+  )
   const [form, setForm] = useState(initial)
   const [saveAttempts, setSaveAttempts] = useState(0)
   const [problem, setProblem] = useState('')
@@ -162,6 +172,14 @@ export function RecipeEditor({ recipe, onSave, onCancel, onDelete }: Props) {
     focusAfterRender(controlId(ingredientField(form.ingredients.length, 'amount')))
   }
 
+  /** Applies pasted rows to the form and focuses the first one, or returns the error. */
+  function applyPaste(result: PasteIntoResult, firstField: (index: number) => string): PasteRowsResult {
+    if (!result.ok) return { error: result.error }
+    setForm(result.form)
+    focusAfterRender(controlId(firstField(result.first)))
+    return { message: result.message, checks: result.checks }
+  }
+
   // Steps
 
   function changeStep(index: number, text: string) {
@@ -202,8 +220,22 @@ export function RecipeEditor({ recipe, onSave, onCancel, onDelete }: Props) {
 
   return (
     <section className="card editor" aria-labelledby={PAGE_HEADING_ID}>
-      <PageHeading>{recipe ? `Edit ${displayTitle(recipe)}` : 'New recipe'}</PageHeading>
-      <p className="meta">Only the title is required.</p>
+      <PageHeading>
+        {recipe ? `Edit ${displayTitle(recipe)}` : draft ? 'Check the pasted recipe' : 'New recipe'}
+      </PageHeading>
+      <p className="meta">
+        {draft ? 'Read from your text. Check it, then save. ' : ''}Only the title is required.
+      </p>
+      {draft && draft.checks.length > 0 && (
+        <section className="checks" aria-labelledby={CHECKS_TITLE_ID}>
+          <h3 id={CHECKS_TITLE_ID}>Things to check</h3>
+          <ul>
+            {draft.checks.map((check, i) => (
+              <li key={i}>{check}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       {problem && (
         <p id={PROBLEM_ID} className="problem" tabIndex={-1}>
           {problem}
@@ -259,9 +291,17 @@ export function RecipeEditor({ recipe, onSave, onCancel, onDelete }: Props) {
             onMove={moveIngredient}
             onRemove={removeIngredient}
           />
-          <button type="button" id={ADD_INGREDIENT_ID} className="small-button" onClick={addIngredient}>
-            Add ingredient
-          </button>
+          <div className="section-tools">
+            <button type="button" id={ADD_INGREDIENT_ID} className="small-button" onClick={addIngredient}>
+              Add ingredient
+            </button>
+            <PasteRows
+              id="edit-paste-ingredients"
+              what="ingredients"
+              hint="One ingredient per line."
+              onAdd={(text) => applyPaste(pasteIngredients(form, text), (i) => ingredientField(i, 'amount'))}
+            />
+          </div>
         </section>
 
         <section aria-labelledby="edit-steps-title">
@@ -285,9 +325,17 @@ export function RecipeEditor({ recipe, onSave, onCancel, onDelete }: Props) {
             onMove={moveStep}
             onRemove={removeStep}
           />
-          <button type="button" id={ADD_STEP_ID} className="small-button" onClick={addStep}>
-            Add step
-          </button>
+          <div className="section-tools">
+            <button type="button" id={ADD_STEP_ID} className="small-button" onClick={addStep}>
+              Add step
+            </button>
+            <PasteRows
+              id="edit-paste-steps"
+              what="steps"
+              hint="One step per line, numbered steps, or paragraphs with a blank line between them."
+              onAdd={(text) => applyPaste(pasteSteps(form, text), stepField)}
+            />
+          </div>
         </section>
 
         <div className="field">

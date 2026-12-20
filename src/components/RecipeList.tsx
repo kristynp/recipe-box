@@ -1,5 +1,5 @@
 import { displayTitle, type Recipe } from '../lib/recipe'
-import { NEW_HREF, recipeHref } from '../lib/route'
+import { NEW_HREF, PASTE_HREF, recipeHref } from '../lib/route'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
 
 const SAMPLE_TAG_ID = 'sample-tag'
@@ -10,9 +10,12 @@ export function RecipeList({ recipes, isSample }: Props) {
   return (
     <section className="card" aria-labelledby={PAGE_HEADING_ID}>
       <PageHeading>Recipes</PageHeading>
-      <p>
+      <p className="actions">
         <a className="button" href={NEW_HREF}>
           New recipe
+        </a>
+        <a className="button button-secondary" href={PASTE_HREF}>
+          Paste a recipe
         </a>
       </p>
       {isSample && (

@@ -4,10 +4,13 @@ import { SAMPLE_RECIPE } from './sampleRecipe'
 import {
   defaultState,
   deleteRecipe,
+  loadPasteText,
   loadState,
   newRecipeId,
+  PASTE_KEY,
   sanitizeRecipe,
   saveRecipe,
+  savePasteText,
   saveState,
   STORAGE_KEY,
   type StorageLike,
@@ -251,5 +254,33 @@ describe('deleteRecipe', () => {
   it('returns null when storage is full or missing', () => {
     expect(deleteRecipe('r1', new FullStorage())).toBeNull()
     expect(deleteRecipe('r1', undefined)).toBeNull()
+  })
+})
+
+describe('loadPasteText / savePasteText', () => {
+  it('keeps pasted text under its own key, apart from the recipes', () => {
+    const storage = new MemoryStorage()
+    expect(loadPasteText(storage)).toBe('')
+    expect(savePasteText('Toast\n2 slices bread', storage)).toBe(true)
+    expect(loadPasteText(storage)).toBe('Toast\n2 slices bread')
+    expect(storage.getItem(PASTE_KEY)).toBe('Toast\n2 slices bread')
+    expect(storage.getItem(STORAGE_KEY)).toBeNull()
+    expect(savePasteText('', storage)).toBe(true)
+    expect(loadPasteText(storage)).toBe('')
+  })
+
+  it('reads blank when storage is missing or throws, and reports a failed save', () => {
+    const throwing: StorageLike = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(loadPasteText(undefined)).toBe('')
+    expect(loadPasteText(throwing)).toBe('')
+    expect(savePasteText('x', throwing)).toBe(false)
+    expect(savePasteText('x', undefined)).toBe(false)
   })
 })

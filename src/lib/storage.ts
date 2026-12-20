@@ -1,6 +1,7 @@
-// The only module that touches localStorage. Everything else reads and writes recipes
-// through loadState/saveState (or saveRecipe/deleteRecipe), so the backing store can be
-// swapped out later (sync).
+// The only module that touches localStorage (and sessionStorage). Everything else reads and
+// writes recipes through loadState/saveState (or saveRecipe/deleteRecipe), so the backing
+// store can be swapped out later (sync). Pasted recipe text is kept in sessionStorage only,
+// so it survives a reload but not the end of the browser session.
 
 import { sanitizeAmount } from './amount'
 import { newId } from './id'
@@ -25,6 +26,15 @@ function browserStorage(): StorageLike | undefined {
     return typeof window === 'undefined' ? undefined : window.localStorage
   } catch {
     // Some browsers throw on access when storage is disabled.
+    return undefined
+  }
+}
+
+/** The browser's sessionStorage, or undefined if it is missing or blocked. */
+function browserSession(): StorageLike | undefined {
+  try {
+    return typeof window === 'undefined' ? undefined : window.sessionStorage
+  } catch {
     return undefined
   }
 }
@@ -181,4 +191,26 @@ export function deleteRecipe(
 ): AppState | null {
   const next = withoutRecipe(loadState(storage), id)
   return saveState(next, storage) ? next : null
+}
+
+export const PASTE_KEY = 'recipe-box:paste'
+
+/** The recipe text last pasted in this browser session, or '' if none or unreadable. */
+export function loadPasteText(storage: StorageLike | undefined = browserSession()): string {
+  try {
+    return storage?.getItem(PASTE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** Keeps pasted recipe text for this session ('' clears it). False if it couldn't be kept. */
+export function savePasteText(text: string, storage: StorageLike | undefined = browserSession()): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(PASTE_KEY, text)
+    return true
+  } catch {
+    return false
+  }
 }

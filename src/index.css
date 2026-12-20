@@ -505,6 +505,79 @@ a {
   margin: 0.75rem 0 0;
 }
 
+/* Things to check in a pasted recipe: quiet, with an edge rather than a fill. */
+.checks {
+  margin: 0.75rem 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--border);
+}
+
+.editor .checks h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.checks ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+/* The paste box starts large, about 14 lines, and grows to most of the screen. */
+.editor textarea.paste-text {
+  min-height: calc(14lh + 1rem + 2px);
+  max-height: 70vh;
+}
+
+/* "Add ingredient" and "Paste ingredients", with the paste panel and its result below. */
+.section-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  /* No row gap, so the empty status region adds no space; the panel has its own margin. */
+  gap: 0 0.5rem;
+}
+
+.paste-panel,
+.paste-result {
+  flex-basis: 100%;
+}
+
+.paste-panel {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.paste-panel > label {
+  display: block;
+  font-weight: 600;
+}
+
+.paste-actions {
+  margin-top: 0.5rem;
+}
+
+.paste-result {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.paste-result p,
+.paste-result ul {
+  margin: 0;
+}
+
+.paste-result ul {
+  padding-left: 1.25rem;
+}
+
+/* An empty status region (kept so later text is read out) takes no space. */
+.paste-result:empty {
+  margin: 0;
+}
+
 .delete-area {
   margin-top: 1.5rem;
   padding-top: 1rem;
