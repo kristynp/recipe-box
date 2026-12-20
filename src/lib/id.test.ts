@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newId, randomPart } from './id'
+import { newId, newIds, randomPart } from './id'
 
 /** A random source that returns the given parts in order. */
 function sequence(...parts: string[]): () => string {
@@ -33,5 +33,24 @@ describe('newId', () => {
 
   it('uses real randomness by default', () => {
     expect(newId('x', [])).toMatch(/^x-[a-z0-9]+$/)
+  })
+})
+
+describe('newIds', () => {
+  it('makes that many ids, unused by the taken ones and by each other', () => {
+    const parts = ['a', 'b', 'a', 'c', 'd']
+    const random = () => parts.shift() ?? 'z'
+    expect(newIds('step', 3, ['step-b'], random)).toEqual(['step-a', 'step-c', 'step-d'])
+  })
+
+  it('makes none for a count of zero', () => {
+    expect(newIds('step', 0)).toEqual([])
+  })
+
+  it('makes many distinct ids quickly', () => {
+    const started = performance.now()
+    const ids = newIds('step', 10_000)
+    expect(new Set(ids).size).toBe(10_000)
+    expect(performance.now() - started).toBeLessThan(200)
   })
 })

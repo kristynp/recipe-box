@@ -24,3 +24,24 @@ export function newId(
   for (let n = 2; used.has(id); n++) id = `${base}-${n}`
   return id
 }
+
+/**
+ * `count` new ids, `prefix-<random>`, unused by `taken` and by each other. Faster than
+ * calling newId once per id with a growing list, for a long pasted recipe.
+ */
+export function newIds(
+  prefix: string,
+  count: number,
+  taken: Iterable<string> = [],
+  random: () => string = randomPart,
+): string[] {
+  const used = new Set(taken)
+  const ids: string[] = []
+  while (ids.length < count) {
+    const id = newId(prefix, [], random)
+    if (used.has(id)) continue
+    used.add(id)
+    ids.push(id)
+  }
+  return ids
+}
