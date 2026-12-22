@@ -55,6 +55,8 @@ function storeConnected() {
 const field = (name: string) => screen.getByLabelText(name)
 const button = (name: string) => screen.getByRole('button', { name })
 const status = () => screen.getByText((_, el) => el?.getAttribute('role') === 'status' && el.closest('.sync-status') !== null)
+/** The header's read-out sync status (the header also holds the update notice's status region). */
+const headerSyncStatus = () => document.querySelector('.site-header .header-sync + [role="status"]')
 
 async function fillAndConnect(user: ReturnType<typeof userEvent.setup>, values: { owner?: string; repo?: string; token?: string } = {}) {
   await user.type(field('Owner'), values.owner ?? fake.owner)
@@ -184,9 +186,30 @@ describe('connecting', () => {
     openAt('#/')
     const header = screen.getByRole('banner')
     await waitFor(() => expect(within(header).getByRole('link', { name: 'Sync: Synced' })).toHaveAttribute('href', '#/sync'))
-    expect(within(header).getByRole('status')).toHaveTextContent('')
+    expect(headerSyncStatus()).toHaveTextContent('')
     goTo('#/sync')
-    expect(within(header).queryByRole('status')).not.toBeInTheDocument()
+    expect(headerSyncStatus()).toBeNull()
+  })
+
+  it('says plainly in the header when offline, not as a problem', async () => {
+    storeConnected()
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    openAt('#/')
+    const header = screen.getByRole('banner')
+    await waitFor(() => expect(headerSyncStatus()).toHaveTextContent("Offline: changes will sync when you're back online."))
+    expect(within(header).getByRole('link', { name: 'Sync: Offline' })).toBeInTheDocument()
+    expect(within(header).queryByText(/problem/i)).not.toBeInTheDocument()
+    expect(fake.requests).toHaveLength(0)
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it("says offline, not a problem, when GitHub can't be reached", async () => {
+    storeConnected()
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    openAt('#/')
+    const header = screen.getByRole('banner')
+    await waitFor(() => expect(within(header).getByRole('link', { name: 'Sync: Offline' })).toBeInTheDocument())
+    expect(headerSyncStatus()).toHaveTextContent("Offline: changes will sync when you're back online.")
   })
 
   it('reads out a problem from the header', async () => {
@@ -194,7 +217,7 @@ describe('connecting', () => {
     fake.repoExists = false
     openAt('#/')
     const header = screen.getByRole('banner')
-    await waitFor(() => expect(within(header).getByRole('status')).toHaveTextContent(/^Couldn't sync: couldn't find the repository/))
+    await waitFor(() => expect(headerSyncStatus()).toHaveTextContent(/^Couldn't sync: couldn't find the repository/))
     expect(within(header).getByRole('link', { name: 'Sync: Sync problem' })).toBeInTheDocument()
   })
 })
@@ -273,14 +296,41 @@ describe('when connected', () => {
     expect(loadSyncToken()).toBe(fake.token)
 
     await user.click(button('Disconnect'))
-    await user.click(within(screen.getByRole('group')).getByRole('button', { name: 'Disconnect' }))
+    await user.click(within(screen.getByRole('group', { name: /Disconnect this device/ })).getByRole('button', { name: 'Disconnect' }))
     expect(screen.getByText(/Disconnected. Your recipes are still on this device and in the repository./)).toHaveFocus()
     expect(localStorage.getItem(SYNC_TOKEN_KEY)).toBeNull()
     expect(loadSyncSettings()).toBeNull()
     expect(loadState().recipes).toEqual([TOAST])
     expect(field('Owner')).toBeInTheDocument()
-    expect(within(screen.getByRole('banner')).queryByRole('status')).not.toBeInTheDocument()
+    expect(headerSyncStatus()).toBeNull()
     expect(await axeViolations()).toEqual([])
+  })
+})
+
+describe('help adding the app to a home screen', () => {
+  it("is folded away until opened, and explains the iPhone app's separate storage", async () => {
+    const user = userEvent.setup()
+    openAt('#/sync')
+    const summary = screen.getByText('Add to your home screen')
+    const details = summary.closest('details')
+    expect(details).not.toHaveAttribute('open')
+    expect(await axeViolations()).toEqual([])
+    // jsdom doesn't open a summary by keyboard; in browsers it is a native control (Enter, Space).
+    await user.click(summary)
+    expect(details).toHaveAttribute('open')
+    expect(screen.getByText(/in Safari, tap Share, then Add to Home Screen/)).toBeVisible()
+    expect(screen.getByText(/in the browser's menu, choose Install/)).toBeVisible()
+    expect(screen.getByText(/keeps its own copy of your recipes, apart from Safari/)).toHaveTextContent(
+      /open Sync in the Home Screen app and use “Or paste a link from your other device”/,
+    )
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('is on the Sync page when connected too', async () => {
+    storeConnected()
+    openAt('#/sync')
+    await waitFor(() => expect(status()).toHaveTextContent('Synced'))
+    expect(screen.getByText('Add to your home screen').closest('details')).toBeInTheDocument()
   })
 })
 
@@ -352,7 +402,7 @@ describe('opening a phone link', () => {
     expect(loadSyncToken()).toBe('')
     expect(await axeViolations()).toEqual([])
 
-    await user.click(within(screen.getByRole('group')).getByRole('button', { name: 'Connect' }))
+    await user.click(within(screen.getByRole('group', { name: /Connect this device to/ })).getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(screen.getByText(/This device syncs with the repository/)).toHaveFocus())
     expect(screen.queryByText(/Connect this device to/)).not.toBeInTheDocument()
     expect(loadSyncToken()).toBe(fake.token)
@@ -364,7 +414,7 @@ describe('opening a phone link', () => {
     const user = userEvent.setup()
     openAt('#/')
     goTo(linkHash())
-    await user.click(within(screen.getByRole('group')).getByRole('button', { name: 'Connect' }))
+    await user.click(within(screen.getByRole('group', { name: /Connect this device to/ })).getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(screen.getByText(/Couldn't find this repository/)).toHaveFocus())
     expect(loadSyncToken()).toBe('')
   })
@@ -491,7 +541,7 @@ describe('when a sync would remove many recipes', () => {
     await waitFor(() => expect(status()).toHaveTextContent('Something looks wrong: 3 recipes would be removed.'))
     expect(loadState().recipes).toHaveLength(3)
     expect(fake.writes()).toEqual([])
-    const group = screen.getByRole('group')
+    const group = screen.getByRole('group', { name: /If you didn't mean to remove these/ })
     const list = within(group).getByRole('list', { name: /Would be removed from this device, since they are gone from the repository/ })
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Recipe a', 'Recipe b', 'Recipe c'])
     expect(within(group).queryByText(/Would be removed from the repository/)).not.toBeInTheDocument()
@@ -562,7 +612,7 @@ describe('pasting a link', () => {
     expect(question).toHaveFocus()
     expectTokenNotShown(fake.token)
     expect(await axeViolations()).toEqual([])
-    await user.click(within(screen.getByRole('group')).getByRole('button', { name: 'Connect' }))
+    await user.click(within(screen.getByRole('group', { name: /Connect this device to/ })).getByRole('button', { name: 'Connect' }))
     await waitFor(() => expect(screen.getByText(/This device syncs with the repository/)).toHaveFocus())
     expect(loadSyncToken()).toBe(fake.token)
   })

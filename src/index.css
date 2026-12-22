@@ -597,6 +597,20 @@ a {
   padding: 0.125rem 0; /* with the line height, over 24px tall */
 }
 
+/* "A new version is ready." in the header: one quiet line, no space while empty. */
+.update-notice {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.update-notice:empty {
+  margin: 0;
+}
+
+.update-notice .small-button {
+  margin-left: 0.25rem;
+}
+
 .site-footer {
   padding: 0 0 2rem;
   font-size: 0.9375rem;
@@ -687,6 +701,21 @@ details summary {
   padding: 0.25rem 0;
   color: var(--link);
   cursor: pointer;
+}
+
+.install-help {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+
+.install-help ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.install-help p {
+  margin: 0;
 }
 
 details > label {

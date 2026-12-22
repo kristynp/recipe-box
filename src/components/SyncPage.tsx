@@ -13,6 +13,7 @@ import {
   type SyncForm,
 } from '../lib/syncMessages'
 import { ConfirmPanel } from './ConfirmPanel'
+import { InstallHelp } from './InstallHelp'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
 import { PHONE_LINK_HEADING_ID, PhoneLinkPanel } from './PhoneLinkPanel'
 import { TextField } from './TextField'
@@ -99,6 +100,7 @@ export function SyncPage({ sync, pendingLink, onPasteLink, onLinkDone }: Props) 
           />
         </>
       )}
+      <InstallHelp />
     </section>
   )
 }

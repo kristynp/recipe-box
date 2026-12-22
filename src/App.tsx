@@ -12,6 +12,8 @@ import { RecipeEditor, type DeleteResult } from './components/RecipeEditor'
 import { RecipeList } from './components/RecipeList'
 import { RecipePage } from './components/RecipePage'
 import { LINK_QUESTION_ID, SyncPage } from './components/SyncPage'
+import { UpdateNotice } from './components/UpdateNotice'
+import { useAppUpdate } from './hooks/useAppUpdate'
 import { useHash } from './hooks/useHash'
 import { useSync } from './hooks/useSync'
 import { parseRecipe } from './lib/parseRecipe'
@@ -93,6 +95,7 @@ export default function App({ initialLink = null }: Props) {
   const route = parseRoute(hash)
   const [saved, setSaved] = useState(() => loadState().recipes)
   const sync = useSync({ onRecipes: setSaved })
+  const update = useAppUpdate()
   // A polite announcement for the page it was made for ("Saved"), shown in a status region.
   // Tied to that page's hash so it is cleared by moving on, and announced again next time.
   // `visible` notices are shown in the page too, for news the user must not miss.
@@ -279,6 +282,7 @@ export default function App({ initialLink = null }: Props) {
               </p>
             </>
           )}
+          <UpdateNotice ready={update.ready} onReload={update.reload} />
         </div>
       </header>
       <main className="wrap">
