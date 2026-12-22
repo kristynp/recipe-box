@@ -81,3 +81,99 @@ export function singularUnit(unit: string): string {
   const forms = UNITS.find(([f]) => f.one === unit || f.many === unit)
   return forms ? forms[0].one : unit
 }
+
+/** True for a unit the app knows, in any spelling it reads ("cup", "cups", "Tbsp."). */
+export function isKnownUnit(unit: string): boolean {
+  return formsFor(unit.trim()) !== undefined
+}
+
+/** Units weighed or measured in a jug, where whole numbers read best from 10 up ("12 g"). */
+const WHOLE_FROM_TEN = new Set(['g', 'kg', 'ml', 'l', 'oz', 'lb'])
+
+/** True for grams, kilograms, milliliters, liters, ounces and pounds, in any spelling. */
+export function isWholeFromTen(unit: string): boolean {
+  const forms = formsFor(unit.trim())
+  return forms !== undefined && WHOLE_FROM_TEN.has(forms.one)
+}
+
+/** Words whose plural doesn't follow the rules below, as [one, many]. */
+const IRREGULAR: readonly [string, string][] = [
+  ['leaf', 'leaves'],
+  ['loaf', 'loaves'],
+  ['half', 'halves'],
+  ['cookie', 'cookies'],
+  ['pie', 'pies'],
+  ['chili', 'chilies'],
+  ['fry', 'fries'],
+]
+
+/** Words that read the same for one or many ("1 cup rice", "2 cups rice"). */
+const UNCHANGING = new Set(['hummus', 'couscous', 'asparagus', 'molasses', 'hanout', 'rice', 'bread', 'fish'])
+
+/** "Leaf" for "leaf", "Leaves" for "leaves": the form, with the word's first capital kept. */
+function matchCase(word: string, form: string): string {
+  return word[0] === word[0].toUpperCase() ? form[0].toUpperCase() + form.slice(1) : form
+}
+
+/**
+ * "eggs" for "egg", "peaches" for "peach", "berries" for "berry", "leaves" for "leaf". A
+ * word that already looks plural (ends in "s", but not "ss"), or ends in "us", is left
+ * as it is.
+ */
+function pluralWord(word: string): string {
+  const lower = word.toLowerCase()
+  if (UNCHANGING.has(lower)) return word
+  const irregular = IRREGULAR.find(([one]) => one === lower)
+  if (irregular) return matchCase(word, irregular[1])
+  if (/s$/i.test(word) && !/ss$/i.test(word)) return word
+  if (/(s|x|ch|sh)$/i.test(word)) return `${word}es`
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`
+  if (/(tomato|potato|mango)$/i.test(word)) return `${word}es`
+  return `${word}s`
+}
+
+/**
+ * "egg" for "eggs", "peach" for "peaches", "berry" for "berries", "leaf" for "leaves";
+ * "glass", "asparagus" and "rice" are left as they are.
+ */
+function singularWord(word: string): string {
+  const lower = word.toLowerCase()
+  if (UNCHANGING.has(lower)) return word
+  const irregular = IRREGULAR.find(([, many]) => many === lower)
+  if (irregular) return matchCase(word, irregular[0])
+  if (/(ss|us)$/i.test(word)) return word
+  // "berries" to "berry", but not "pies" to "py": the rest must be more than two letters.
+  if (/ies$/i.test(word) && word.length > 5) return `${word.slice(0, -3)}y`
+  if (/(ss|x|ch|sh)es$/i.test(word)) return word.slice(0, -2)
+  if (/(tomato|potato|mango)es$/i.test(word)) return word.slice(0, -2)
+  if (/s$/i.test(word)) return word.slice(0, -1)
+  return word
+}
+
+/**
+ * The word in the form for the new amount, changed only when scaling crosses between one
+ * (1 or less) and many (more than 1, or a range): "egg" at 1 becomes "eggs" at 2, and
+ * "onion" at 1 becomes "onions" at 1½. Otherwise the word is returned as written.
+ */
+export function wordForAmount(word: string, was: Amount | null, now: Amount | null): string {
+  const nowMany = moreThanOne(now)
+  if (!was || !now || moreThanOne(was) === nowMany) return word
+  return nowMany ? pluralWord(word) : singularWord(word)
+}
+
+/** wordForAmount for the last word of a name: "2 large eggs" halved is "1 large egg". */
+export function lastWordForAmount(name: string, was: Amount | null, now: Amount | null): string {
+  return name.replace(/\p{L}+$/u, (word) => wordForAmount(word, was, now))
+}
+
+/**
+ * A known unit in the form that fits the amount: "cup" for ½ or 1, "cups" for 2 or a
+ * range. For an amount changed by scaling, so "2 cups" halved reads "1 cup". Units the
+ * app doesn't know, or written in another form ("Cups", "c"), are returned as they are.
+ */
+export function unitForAmount(unit: string, amount: Amount | null): string {
+  const word = unit.trim()
+  const forms = UNITS.find(([f]) => f.one === word || f.many === word)
+  if (!forms || !amount) return unit
+  return moreThanOne(amount) ? forms[0].many : forms[0].one
+}

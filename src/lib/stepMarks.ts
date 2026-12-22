@@ -28,6 +28,8 @@ export type StepSegment =
       name: string
       /** False when the unit already names the ingredient ("1 egg"), so the name isn't repeated. */
       showName: boolean
+      /** Set by scaling when the amount was rounded to a friendly value ("about ⅜ cup"). */
+      approximate?: boolean
     }
   | {
       kind: 'unknown'
@@ -161,7 +163,8 @@ export function parseStep(text: string, ingredients: readonly Ingredient[]): Ste
 /** How a segment reads: plain text, "½ cup sugar" for a mark, or an unknown mark's text. */
 export function segmentText(segment: StepSegment): string {
   if (segment.kind === 'ingredient') {
-    return amountAndName(segment.amount, segment.unit, segment.showName ? segment.name : '')
+    const name = segment.showName ? segment.name : ''
+    return amountAndName(segment.amount, segment.unit, name, segment.approximate)
   }
   return segment.text
 }

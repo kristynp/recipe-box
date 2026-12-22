@@ -36,14 +36,23 @@ export type Recipe = {
   updatedAt: string
 }
 
-/** "2 tbsp", "1 onion"-style text: the amount and unit that are present, joined. */
-export function measureText(amount: Amount | null, unit: string): string {
-  return [amount ? formatAmount(amount) : '', unit.trim()].filter(Boolean).join(' ')
+/**
+ * "2 tbsp", "1 onion"-style text: the amount and unit that are present, joined. An
+ * approximate amount (rounded after scaling) reads "about ⅜ cup".
+ */
+export function measureText(amount: Amount | null, unit: string, approximate = false): string {
+  const shown = amount ? `${approximate ? 'about ' : ''}${formatAmount(amount)}` : ''
+  return [shown, unit.trim()].filter(Boolean).join(' ')
 }
 
 /** "2 tbsp olive oil": the amount, unit and name that are present, joined. */
-export function amountAndName(amount: Amount | null, unit: string, name: string): string {
-  return [measureText(amount, unit), name.trim()].filter(Boolean).join(' ')
+export function amountAndName(
+  amount: Amount | null,
+  unit: string,
+  name: string,
+  approximate = false,
+): string {
+  return [measureText(amount, unit, approximate), name.trim()].filter(Boolean).join(' ')
 }
 
 /**

@@ -8,6 +8,11 @@ describe('measureText', () => {
     expect(measureText(null, 'pinch')).toBe('pinch')
     expect(measureText(null, '  ')).toBe('')
   })
+
+  it('marks an approximate amount with "about"', () => {
+    expect(measureText({ num: 3, den: 8 }, 'cup', true)).toBe('about ⅜ cup')
+    expect(measureText(null, 'pinch', true)).toBe('pinch')
+  })
 })
 
 describe('amountAndName', () => {
@@ -16,6 +21,7 @@ describe('amountAndName', () => {
     expect(amountAndName({ num: 1, den: 1 }, '', 'onion')).toBe('1 onion')
     expect(amountAndName(null, '', 'salt')).toBe('salt')
     expect(amountAndName(null, '', '')).toBe('')
+    expect(amountAndName({ num: 3, den: 1 }, '', 'eggs', true)).toBe('about 3 eggs')
   })
 })
 
