@@ -56,3 +56,43 @@ describe('hrefs', () => {
     expect(parseRoute(LIST_HREF)).toEqual({ page: 'list' })
   })
 })
+
+describe('scale in the address', () => {
+  it('reads servings on the recipe and cook routes', () => {
+    expect(parseRoute('#/recipe/abc?servings=6')).toEqual({ page: 'recipe', id: 'abc', scale: { servings: 6 } })
+    expect(parseRoute('#/recipe/abc/cook?servings=6')).toEqual({ page: 'cook', id: 'abc', scale: { servings: 6 } })
+    expect(parseRoute('#/recipe/abc/cook/?servings=1')).toEqual({ page: 'cook', id: 'abc', scale: { servings: 1 } })
+  })
+
+  it('reads a multiplier, reduced', () => {
+    expect(parseRoute('#/recipe/abc?times=1/2')).toEqual({ page: 'recipe', id: 'abc', scale: { times: { num: 1, den: 2 } } })
+    expect(parseRoute('#/recipe/abc?times=3')).toEqual({ page: 'recipe', id: 'abc', scale: { times: { num: 3, den: 1 } } })
+    expect(parseRoute('#/recipe/abc?times=2/4')).toEqual({ page: 'recipe', id: 'abc', scale: { times: { num: 1, den: 2 } } })
+  })
+
+  it.each(['?servings=0', '?servings=-2', '?servings=2.5', '?servings=abc', '?servings=', '?servings=99999999999999999999', '?times=0', '?times=1/0', '?times=0.5', '?other=1', '?'])(
+    'ignores a bad scale in %j',
+    (query) => {
+      expect(parseRoute(`#/recipe/abc${query}`)).toEqual({ page: 'recipe', id: 'abc' })
+    },
+  )
+
+  it('ignores a query on the editor, which always edits the original amounts', () => {
+    expect(parseRoute('#/recipe/abc/edit?servings=6')).toEqual({ page: 'edit', id: 'abc' })
+  })
+
+  it('builds links that carry the scale, and leave it out for none', () => {
+    const id = 'a b/c?d'
+    expect(recipeHref(id, { servings: 6 })).toBe('#/recipe/a%20b%2Fc%3Fd?servings=6')
+    expect(cookHref(id, { times: { num: 1, den: 2 } })).toBe('#/recipe/a%20b%2Fc%3Fd/cook?times=1/2')
+    expect(cookHref(id, { times: { num: 2, den: 1 } })).toBe('#/recipe/a%20b%2Fc%3Fd/cook?times=2')
+    expect(cookHref(id, null)).toBe('#/recipe/a%20b%2Fc%3Fd/cook')
+    expect(parseRoute(cookHref(id, { servings: 6 }))).toEqual({ page: 'cook', id, scale: { servings: 6 } })
+    expect(parseRoute(recipeHref(id, { times: { num: 3, den: 2 } }))).toEqual({
+      page: 'recipe',
+      id,
+      scale: { times: { num: 3, den: 2 } },
+    })
+    expect(editHref(id)).toBe('#/recipe/a%20b%2Fc%3Fd/edit')
+  })
+})

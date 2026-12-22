@@ -2,6 +2,8 @@
 //   #/                    the recipe list (also an empty hash)
 //   #/recipe/<id>         one recipe
 //   #/recipe/<id>/cook    cook mode for that recipe
+//   (either can end in ?servings=6, or ?times=1/2 for a recipe without servings, to show
+//   the amounts scaled; see lib/scale)
 //   #/recipe/<id>/edit    the editor for that recipe
 //   #/new                 the editor for a new recipe
 //   #/paste               the page for pasting recipe text
@@ -9,10 +11,13 @@
 //   #/sync                syncing with a GitHub repo
 //   (#/link?d=…, a phone link, is taken out of the address before routing; see lib/phoneLink)
 
+import { fraction, type Fraction } from './amount'
+import type { Scale } from './scale'
+
 export type Route =
   | { page: 'list' }
-  | { page: 'recipe'; id: string }
-  | { page: 'cook'; id: string }
+  | { page: 'recipe'; id: string; scale?: Scale }
+  | { page: 'cook'; id: string; scale?: Scale }
   | { page: 'edit'; id: string }
   | { page: 'new' }
   | { page: 'paste' }
@@ -25,8 +30,32 @@ const NEW_PATH = /^\/new\/?$/
 const PASTE_PATH = /^\/paste(\/review)?\/?$/
 const SYNC_PATH = /^\/sync\/?$/
 
+const WHOLE = /^[1-9]\d*$/
+const FRACTION = /^([1-9]\d*)\/([1-9]\d*)$/
+
+/** "2" or "1/2" as a reduced fraction, or null. */
+function readFraction(text: string): Fraction | null {
+  if (WHOLE.test(text)) return fraction(Number(text))
+  const m = FRACTION.exec(text)
+  return m ? fraction(Number(m[1]), Number(m[2])) : null
+}
+
+/**
+ * The scale asked for in a query such as "servings=6" or "times=1/2", or undefined.
+ * Whether it fits the recipe is checked later (see currentScale in lib/scale).
+ */
+function readScale(query: string): Scale | undefined {
+  const params = new URLSearchParams(query)
+  const servings = params.get('servings')
+  if (servings !== null && WHOLE.test(servings) && Number.isSafeInteger(Number(servings))) {
+    return { servings: Number(servings) }
+  }
+  const times = readFraction(params.get('times') ?? '')
+  return times ? { times } : undefined
+}
+
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#/, '')
+  const [path, query = ''] = hash.replace(/^#/, '').split(/\?(.*)/s)
   if (path === '' || path === '/') return { page: 'list' }
   if (NEW_PATH.test(path)) return { page: 'new' }
   if (SYNC_PATH.test(path)) return { page: 'sync' }
@@ -40,9 +69,10 @@ export function parseRoute(hash: string): Route {
   } catch {
     return { page: 'notFound' }
   }
-  if (m[2] === 'cook') return { page: 'cook', id }
   if (m[2] === 'edit') return { page: 'edit', id }
-  return { page: 'recipe', id }
+  const scale = readScale(query)
+  const page = m[2] === 'cook' ? 'cook' : 'recipe'
+  return scale ? { page, id, scale } : { page, id }
 }
 
 export const LIST_HREF = '#/'
@@ -55,14 +85,28 @@ export const PASTE_REVIEW_HREF = '#/paste/review'
 
 export const SYNC_HREF = '#/sync'
 
-export function recipeHref(id: string): string {
+/** "?servings=6" or "?times=1/2" for a scale, or "" for none. */
+function scaleQuery(scale: Scale | null): string {
+  if (!scale) return ''
+  if ('servings' in scale) return `?servings=${scale.servings}`
+  const { num, den } = scale.times
+  return `?times=${den === 1 ? num : `${num}/${den}`}`
+}
+
+function recipePath(id: string): string {
   return `#/recipe/${encodeURIComponent(id)}`
 }
 
-export function cookHref(id: string): string {
-  return `${recipeHref(id)}/cook`
+/** The recipe page, with its amounts scaled when `scale` is given. */
+export function recipeHref(id: string, scale: Scale | null = null): string {
+  return recipePath(id) + scaleQuery(scale)
+}
+
+/** Cook mode, with its amounts scaled when `scale` is given. */
+export function cookHref(id: string, scale: Scale | null = null): string {
+  return `${recipePath(id)}/cook${scaleQuery(scale)}`
 }
 
 export function editHref(id: string): string {
-  return `${recipeHref(id)}/edit`
+  return `${recipePath(id)}/edit`
 }
