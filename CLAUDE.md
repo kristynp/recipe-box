@@ -41,7 +41,7 @@ A change is not done until `npm test`, `npm run typecheck` and `npm run lint` al
 - Everything works by keyboard alone, in a logical order, with a clearly visible focus indicator.
 - Contrast is at least 4.5:1 for text and 3:1 for UI parts and focus rings. Color is never the only way information is shown.
 - Content that changes without a page load is announced through a polite live region or status role.
-- Layout works at 320px wide and at 200% zoom without horizontal scrolling. Targets are at least 24×24px, and at least 44×44px in cook mode. Respect `prefers-reduced-motion`.
+- Layout works at 320px wide and at 200% zoom without horizontal scrolling. Targets are at least 24×24px, and at least 44×44px for cook mode's own controls (the site-wide header and footer links keep the 24px minimum). Respect `prefers-reduced-motion`.
 - Component tests include an automated axe check. Axe can't catch everything, so the reviewer also checks this list by reading the code.
 
 ## Performance
