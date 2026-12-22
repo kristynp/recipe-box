@@ -350,3 +350,36 @@ export function clearSync(storage: RemovableStorage | undefined = browserStorage
     return false
   }
 }
+
+/** The parts of navigator.storage used to ask the browser to keep this site's data. */
+export type StorageManagerLike = Pick<StorageManager, 'persist' | 'persisted'>
+
+function browserStorageManager(): StorageManagerLike | undefined {
+  return typeof navigator === 'undefined' || !navigator.storage?.persist ? undefined : navigator.storage
+}
+
+/** True when running as an app added to the home screen or installed, not in a browser tab. */
+export function isInstalledApp(): boolean {
+  if (typeof window === 'undefined') return false
+  // iPhone Safari's own flag; other browsers use the display-mode media query.
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return iosStandalone || window.matchMedia?.('(display-mode: standalone)').matches === true
+}
+
+/**
+ * Asks the browser, once and quietly, to keep this site's storage even when space runs
+ * low, so local recipes aren't cleared. Only in the installed app: that is where eviction
+ * matters most, and some browsers (Firefox) would show a permission prompt in a tab. The
+ * browser may say no; nothing changes if it does.
+ */
+export async function askToKeepStorage(
+  manager: StorageManagerLike | undefined = browserStorageManager(),
+  installed: boolean = isInstalledApp(),
+): Promise<void> {
+  if (!manager || !installed) return
+  try {
+    if (!(await manager.persisted())) await manager.persist()
+  } catch {
+    // Not allowed here (say, a private window): the recipes are still saved as usual.
+  }
+}

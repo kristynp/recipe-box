@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Recipe } from './recipe'
 import { SAMPLE_RECIPE } from './sampleRecipe'
 import { emptySyncState, type SyncState } from './syncState'
 import {
+  askToKeepStorage,
   clearSync,
+  isInstalledApp,
   defaultState,
   deleteRecipe,
   loadPasteText,
@@ -427,5 +429,44 @@ describe('sync settings and token', () => {
     expect(loadSyncState(storage).repoId).toBe(7)
     expect(loadState(storage).recipes).toEqual([RECIPE])
     expect(clearSync(undefined)).toBe(false)
+  })
+})
+
+describe('askToKeepStorage', () => {
+  function manager(persisted: boolean | Error) {
+    return {
+      persisted: vi.fn(() => (persisted instanceof Error ? Promise.reject(persisted) : Promise.resolve(persisted))),
+      persist: vi.fn(() => Promise.resolve(true)),
+    }
+  }
+
+  it('asks the browser to keep storage when it is not kept yet', async () => {
+    const m = manager(false)
+    await askToKeepStorage(m, true)
+    expect(m.persist).toHaveBeenCalledOnce()
+  })
+
+  it("doesn't ask in a browser tab, only in the installed app", async () => {
+    const m = manager(false)
+    await askToKeepStorage(m, false)
+    expect(m.persisted).not.toHaveBeenCalled()
+    expect(m.persist).not.toHaveBeenCalled()
+  })
+
+  it('treats a page with no window as not installed', () => {
+    expect(isInstalledApp()).toBe(false)
+  })
+
+  it("doesn't ask again once storage is kept", async () => {
+    const m = manager(true)
+    await askToKeepStorage(m, true)
+    expect(m.persist).not.toHaveBeenCalled()
+  })
+
+  it('stays quiet where the browser refuses or has no storage manager', async () => {
+    await expect(askToKeepStorage(manager(new Error('blocked')), true)).resolves.toBeUndefined()
+    const refusing = { persisted: () => Promise.resolve(false), persist: () => Promise.reject(new Error('no')) }
+    await expect(askToKeepStorage(refusing, true)).resolves.toBeUndefined()
+    await expect(askToKeepStorage(undefined, true)).resolves.toBeUndefined()
   })
 })
