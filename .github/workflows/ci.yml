@@ -1,7 +1,8 @@
 # Runs the same checks CLAUDE.md requires before a change is done, on every push and
 # pull request, plus a check that every commit uses a GitHub no-reply email (the repo is
-# public, so a personal address in a commit would be published). A push to main that
-# passes every check is then deployed to GitHub Pages.
+# public, so a personal address in a commit would be published), then the browser checks
+# (Playwright, npm run e2e). A push to main that passes every check is then deployed to
+# GitHub Pages.
 name: CI
 
 on:
@@ -60,10 +61,58 @@ jobs:
         with:
           path: dist
 
-  deploy:
-    # Only a push to main that passed every check above.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  browser:
     needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # Downloads Chromium only on a cache miss; the system libraries it needs are installed
+      # every time, since they aren't in the cache.
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Browser checks
+        run: npm run e2e
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: test-results/screenshots/
+          retention-days: 7
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  deploy:
+    # Only a push to main that passed every check above, in Node and in the browser.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [checks, browser]
     runs-on: ubuntu-latest
     permissions:
       pages: write
