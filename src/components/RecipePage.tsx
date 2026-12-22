@@ -1,7 +1,10 @@
 import { useId, useState } from 'react'
+import { useScale } from '../hooks/useScale'
 import { displayTitle, measureText, sourceLink, type Recipe } from '../lib/recipe'
-import { cookHref, editHref, LIST_HREF } from '../lib/route'
+import { cookHref, editHref, LIST_HREF, recipeHref } from '../lib/route'
+import { baseServings, scaleRecipe, type Scale } from '../lib/scale'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
+import { ScaleControl } from './ScaleControl'
 import { StepText } from './StepText'
 
 type Props = {
@@ -9,11 +12,17 @@ type Props = {
   isSample: boolean
   /** Saves a copy of the sample and opens it in the editor; false if it couldn't be saved. */
   onCopy?: () => boolean
+  /** The scale from the link (?servings=6); the stored recipe is never changed. */
+  scale?: Scale
 }
 
-export function RecipePage({ recipe, isSample, onCopy }: Props) {
+export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props) {
   const id = useId()
   const [copyFailed, setCopyFailed] = useState(false)
+  const { scale, factor, linkScale, change } = useScale(recipe.servings, requested, (s) =>
+    recipeHref(recipe.id, s),
+  )
+  const { ingredients, steps } = scaleRecipe(recipe, factor)
   const link = sourceLink(recipe.source)
   return (
     <article className="card" aria-labelledby={PAGE_HEADING_ID}>
@@ -22,7 +31,11 @@ export function RecipePage({ recipe, isSample, onCopy }: Props) {
       </p>
       <PageHeading>{displayTitle(recipe)}</PageHeading>
       {isSample && <p className="meta">Sample recipe</p>}
-      {recipe.servings !== null && <p className="meta">Serves {recipe.servings}</p>}
+      {/* Servings that aren't a whole number can't be stepped; they scale by a multiplier. */}
+      {recipe.servings !== null && baseServings(recipe.servings) === null && (
+        <p className="meta">Serves {recipe.servings}</p>
+      )}
+      <ScaleControl servings={recipe.servings} scale={scale} onChange={change} />
       {link && (
         <p className="meta">
           From{' '}
@@ -34,7 +47,7 @@ export function RecipePage({ recipe, isSample, onCopy }: Props) {
       {recipe.tags.length > 0 && <p className="meta">Tags: {recipe.tags.join(', ')}</p>}
 
       <div className="actions">
-        <a className="button" href={cookHref(recipe.id)}>
+        <a className="button" href={cookHref(recipe.id, linkScale)}>
           Start cooking
         </a>
         {!isSample && (
@@ -58,12 +71,12 @@ export function RecipePage({ recipe, isSample, onCopy }: Props) {
 
       <section aria-labelledby={`${id}-ingredients`}>
         <h3 id={`${id}-ingredients`}>Ingredients</h3>
-        {recipe.ingredients.length === 0 ? (
+        {ingredients.length === 0 ? (
           <p>No ingredients listed.</p>
         ) : (
           <ul className="ingredients">
-            {recipe.ingredients.map((ingredient) => {
-              const measure = measureText(ingredient.amount, ingredient.unit)
+            {ingredients.map((ingredient) => {
+              const measure = measureText(ingredient.amount, ingredient.unit, ingredient.approximate)
               return (
                 <li key={ingredient.id}>
                   {measure && (
@@ -82,13 +95,13 @@ export function RecipePage({ recipe, isSample, onCopy }: Props) {
 
       <section aria-labelledby={`${id}-steps`}>
         <h3 id={`${id}-steps`}>Steps</h3>
-        {recipe.steps.length === 0 ? (
+        {steps.length === 0 ? (
           <p>No steps listed.</p>
         ) : (
           <ol className="steps">
-            {recipe.steps.map((step) => (
+            {steps.map((step) => (
               <li key={step.id}>
-                <StepText text={step.text} ingredients={recipe.ingredients} />
+                <StepText segments={step.segments} />
               </li>
             ))}
           </ol>

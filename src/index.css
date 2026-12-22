@@ -246,6 +246,53 @@ a {
   list-style: none;
 }
 
+/* The servings stepper: "Servings − 6 +" on one quiet line, and when scaled a second line,
+   "Scaled from 4 servings  Reset". Small buttons are 32px (over the 24px minimum); 44px in
+   cook mode. Lines wrap only when they must. */
+.scale {
+  margin: 0.25rem 0;
+}
+
+.scale-stepper,
+.scale-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.scale-note {
+  margin: 0.25rem 0 0;
+  column-gap: 0.5rem;
+  color: var(--text-muted);
+}
+
+.scale-label {
+  margin-right: 0.25rem;
+  color: var(--text-muted);
+}
+
+.scale-button {
+  font-weight: 600;
+}
+
+.scale-value {
+  min-width: 2ch;
+  font-weight: 600;
+  text-align: center;
+}
+
+.cook .scale .small-button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: inherit;
+}
+
+/* A little smaller than cook mode's large text, so the note and Reset share one line at 320px. */
+.cook .scale-note {
+  font-size: 1rem;
+}
+
 /* A row of buttons or button-like links. */
 .actions {
   display: flex;

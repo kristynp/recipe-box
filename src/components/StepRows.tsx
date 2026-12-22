@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Ingredient } from '../lib/recipe'
 import { stepField, stepMarkError, type StepRow } from '../lib/recipeForm'
+import { parseStep } from '../lib/stepMarks'
 import { textareaRows } from '../lib/textareaRows'
 import { StepText } from './StepText'
 
@@ -91,7 +92,7 @@ export function StepRows({ steps, ingredients, names, controlId, onChange, onSel
             {step.text.trim() !== '' && (
               <p className="step-preview">
                 <span className="preview-label">Preview: </span>
-                <StepText text={step.text} ingredients={ingredients} />
+                <StepText segments={parseStep(step.text, ingredients)} />
               </p>
             )}
             <div className="step-tools">

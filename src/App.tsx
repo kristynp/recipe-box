@@ -91,6 +91,8 @@ type Props = {
 
 export default function App({ initialLink = null }: Props) {
   const [pendingLink, setPendingLink] = usePhoneLinkFromAddress(initialLink)
+  // The query part of the address (a recipe's scale, ?servings=6) can change in place via
+  // history.replaceState, without a hashchange, so `hash` may lag it; see hooks/useScale.
   const hash = useHash()
   const route = parseRoute(hash)
   const [saved, setSaved] = useState(() => loadState().recipes)
@@ -217,9 +219,18 @@ export default function App({ initialLink = null }: Props) {
   let page
   if (route.page === 'list') page = <RecipeList recipes={recipes} isSample={isSample} />
   else if (route.page === 'recipe' && recipe) {
-    page = <RecipePage recipe={recipe} isSample={isSample} onCopy={copySample} />
-  } else if (route.page === 'cook' && recipe) page = <CookPage key={recipe.id} recipe={recipe} />
-  else if (route.page === 'new') {
+    page = (
+      <RecipePage
+        key={recipe.id}
+        recipe={recipe}
+        isSample={isSample}
+        onCopy={copySample}
+        scale={route.scale}
+      />
+    )
+  } else if (route.page === 'cook' && recipe) {
+    page = <CookPage key={recipe.id} recipe={recipe} scale={route.scale} />
+  } else if (route.page === 'new') {
     page = (
       <RecipeEditor
         key="new"

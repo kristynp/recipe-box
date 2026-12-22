@@ -91,7 +91,7 @@ describe('creating a recipe', () => {
     const heading = await screen.findByRole('heading', { level: 2, name: 'Pancakes' })
     await waitFor(() => expect(heading).toHaveFocus())
     expect(screen.getByText('Saved')).toHaveAttribute('role', 'status')
-    expect(screen.getByText('Serves 4')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Servings' })).toHaveTextContent('4')
     const steps = within(screen.getByRole('region', { name: 'Steps' })).getAllByRole('listitem')
     expect(steps[0]).toHaveTextContent('Whisk 1½ cups flour and ½ cup milk.')
     expect([...steps[0].querySelectorAll('strong')].map((b) => b.textContent)).toEqual([

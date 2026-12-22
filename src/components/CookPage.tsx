@@ -1,9 +1,12 @@
 import { useId, useState } from 'react'
+import { useScale } from '../hooks/useScale'
 import { useWakeLock, type WakeLockStatus } from '../hooks/useWakeLock'
 import { amountAndName, displayTitle, type Recipe } from '../lib/recipe'
-import { recipeHref } from '../lib/route'
+import { cookHref, recipeHref } from '../lib/route'
+import { scaleRecipe, type Scale } from '../lib/scale'
 import { CookStep } from './CookStep'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
+import { ScaleControl } from './ScaleControl'
 
 const WAKE_LOCK_NOTES: Record<WakeLockStatus, string> = {
   pending: '',
@@ -20,19 +23,29 @@ function toggled(set: ReadonlySet<string>, key: string): Set<string> {
   return next
 }
 
+type Props = {
+  recipe: Recipe
+  /** The scale from the link (?servings=6), carried over from the recipe page. */
+  scale?: Scale
+}
+
 /**
  * Cook mode: large text, one step at a time (or all of them), with amounts shown in each
- * step. Checkboxes are kept in memory only. Keeps the screen on where it can.
+ * step, scaled to the chosen servings. Checkboxes are kept in memory only. Keeps the
+ * screen on where it can.
  */
-export function CookPage({ recipe }: { recipe: Recipe }) {
+export function CookPage({ recipe, scale: requested }: Props) {
   const id = useId()
   const wakeLock = useWakeLock()
+  const { scale, factor, linkScale, change } = useScale(recipe.servings, requested, (s) =>
+    cookHref(recipe.id, s),
+  )
   const [index, setIndex] = useState(0)
   const [showAll, setShowAll] = useState(false)
   const [doneSteps, setDoneSteps] = useState<ReadonlySet<string>>(new Set())
   const [gotIngredients, setGotIngredients] = useState<ReadonlySet<string>>(new Set())
   const [announcement, setAnnouncement] = useState('')
-  const { steps, ingredients } = recipe
+  const { steps, ingredients } = scaleRecipe(recipe, factor)
   const total = steps.length
   const current = Math.min(index, total - 1)
 
@@ -48,7 +61,6 @@ export function CookPage({ recipe }: { recipe: Recipe }) {
       <CookStep
         step={step}
         number={i + 1}
-        ingredients={ingredients}
         done={doneSteps.has(step.id)}
         onDoneChange={() => setDoneSteps((set) => toggled(set, step.id))}
       />
@@ -58,7 +70,7 @@ export function CookPage({ recipe }: { recipe: Recipe }) {
   return (
     <article className="card cook" aria-labelledby={PAGE_HEADING_ID}>
       <p className="back">
-        <a className="cook-target" href={recipeHref(recipe.id)}>
+        <a className="cook-target" href={recipeHref(recipe.id, linkScale)}>
           Back to recipe
         </a>
       </p>
@@ -67,6 +79,7 @@ export function CookPage({ recipe }: { recipe: Recipe }) {
       <p role="status" className="meta">
         {WAKE_LOCK_NOTES[wakeLock]}
       </p>
+      <ScaleControl servings={recipe.servings} scale={scale} onChange={change} />
 
       {total === 0 ? (
         <p>This recipe has no steps.</p>
@@ -134,7 +147,12 @@ export function CookPage({ recipe }: { recipe: Recipe }) {
                     onChange={() => setGotIngredients((set) => toggled(set, ingredient.id))}
                   />
                   <span>
-                    {amountAndName(ingredient.amount, ingredient.unit, ingredient.name)}
+                    {amountAndName(
+                      ingredient.amount,
+                      ingredient.unit,
+                      ingredient.name,
+                      ingredient.approximate,
+                    )}
                     {ingredient.note && <span className="note">, {ingredient.note}</span>}
                   </span>
                 </label>

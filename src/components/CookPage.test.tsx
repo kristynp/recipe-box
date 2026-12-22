@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Recipe } from '../lib/recipe'
+import type { Scale } from '../lib/scale'
 import { SAMPLE_RECIPE } from '../lib/sampleRecipe'
 import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
 import { CookPage } from './CookPage'
@@ -54,10 +55,10 @@ function setVisibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-function renderCook(recipe: Recipe = RECIPE) {
+function renderCook(recipe: Recipe = RECIPE, scale?: Scale) {
   return render(
     <main>
-      <CookPage recipe={recipe} />
+      <CookPage recipe={recipe} scale={scale} />
     </main>,
   )
 }
@@ -195,7 +196,7 @@ describe('CookPage steps', () => {
   it('handles a recipe with no steps or ingredients', () => {
     renderCook({ ...RECIPE, steps: [], ingredients: [] })
     expect(screen.getByText('This recipe has no steps.')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Ingredients' })).not.toBeInTheDocument()
   })
 })
@@ -269,3 +270,63 @@ describe('CookPage accessibility', () => {
     expect(await axeViolations()).toEqual([])
   })
 })
+
+describe('CookPage scaling', () => {
+  const announced = () => screen.getAllByRole('status').map((el) => el.textContent)
+
+  beforeEach(() => window.history.replaceState(null, '', '/#/recipe/r1/cook'))
+
+  it('shows the scale from the link in the steps, the ingredients and a short note', () => {
+    renderCook(RECIPE, { servings: 8 })
+    expect(stepsRegion()).toHaveTextContent('Whisk 3 cups flour and 2 cups milk.')
+    expect(screen.getByText('Scaled from 4 servings')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '2 cups milk, warm' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to recipe' })).toHaveAttribute('href', '#/recipe/r1?servings=8')
+  })
+
+  it('shows no note for the original amounts', () => {
+    renderCook()
+    expect(screen.queryByText(/^Scaled/)).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Servings' })).toHaveTextContent('4')
+  })
+
+  it('scales by keyboard, keeping the step, the checkboxes and focus', async () => {
+    const user = userEvent.setup()
+    renderCook()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('checkbox', { name: '1 cup milk, warm' }))
+
+    const more = screen.getByRole('button', { name: 'More servings' })
+    more.focus()
+    await user.keyboard('{Enter}')
+    expect(more).toHaveFocus()
+    expect(screen.getByRole('heading', { level: 3, name: 'Step 2 of 3' })).toBeInTheDocument()
+    expect(stepsRegion()).toHaveTextContent('Melt 1¼ tbsp butter in a pan.')
+    expect(screen.getByRole('checkbox', { name: '1¼ cups milk, warm' })).toBeChecked()
+    expect(screen.getByText('Scaled from 4 servings')).toBeInTheDocument()
+    expect(announced()).toContain('Scaled to 5 servings')
+    expect(window.location.hash).toBe('#/recipe/r1/cook?servings=5')
+    expect(screen.getByRole('link', { name: 'Back to recipe' })).toHaveAttribute('href', '#/recipe/r1?servings=5')
+
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'More servings' })).toHaveFocus()
+    expect(announced()).toContain('Back to the original 4 servings')
+    expect(screen.queryByText(/^Scaled/)).not.toBeInTheDocument()
+    expect(window.location.hash).toBe('#/recipe/r1/cook')
+  })
+
+  it('has no axe violations while scaled', async () => {
+    renderCook(RECIPE, { servings: 6 })
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('has no axe violations with a multiplier', async () => {
+    renderCook({ ...RECIPE, servings: null }, { times: { num: 2, den: 1 } })
+    expect(screen.getByText('Scaled to 2 times the amounts')).toBeInTheDocument()
+    expect(stepsRegion()).toHaveTextContent('Whisk 3 cups flour and 2 cups milk.')
+    expect(await axeViolations()).toEqual([])
+  })
+})
+

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Recipe } from '../lib/recipe'
+import type { Scale } from '../lib/scale'
 import { SAMPLE_RECIPE } from '../lib/sampleRecipe'
 import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
 import { RecipePage } from './RecipePage'
@@ -30,10 +32,10 @@ const RECIPE: Recipe = {
 }
 
 /** Renders inside <main>, as the app does, so landmark checks match the real page. */
-function renderPage(recipe: Recipe, isSample = false) {
+function renderPage(recipe: Recipe, isSample = false, scale?: Scale) {
   return render(
     <main>
-      <RecipePage recipe={recipe} isSample={isSample} />
+      <RecipePage recipe={recipe} isSample={isSample} scale={scale} />
     </main>,
   )
 }
@@ -42,7 +44,7 @@ describe('RecipePage', () => {
   it('shows the title, servings, source host and tags', () => {
     renderPage(RECIPE)
     expect(screen.getByRole('heading', { level: 2, name: 'Pancakes' })).toBeInTheDocument()
-    expect(screen.getByText('Serves 4')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Servings' })).toHaveTextContent('Servings−4+')
     const source = screen.getByRole('link', { name: 'example.com' })
     expect(source).toHaveAttribute('href', 'https://www.example.com/pancakes')
     expect(source).toHaveAttribute('rel', 'noopener noreferrer')
@@ -104,6 +106,7 @@ describe('RecipePage', () => {
   it('leaves out what a recipe does not have, and says when lists are empty', () => {
     renderPage({ ...RECIPE, servings: null, source: null, tags: [], notes: ' ', ingredients: [], steps: [] })
     expect(screen.queryByText(/Serves/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Servings' })).not.toBeInTheDocument()
     expect(screen.queryByText(/From/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Tags/)).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Notes' })).not.toBeInTheDocument()
@@ -135,3 +138,132 @@ describe('RecipePage', () => {
     expect(await axeViolations()).toEqual([])
   })
 })
+
+describe('RecipePage scaling', () => {
+  const items = (name: string) =>
+    within(screen.getByRole('region', { name })).getAllByRole('listitem').map((li) => li.textContent)
+  const announced = () => screen.getAllByRole('status').map((el) => el.textContent)
+  const button = (name: string) => screen.getByRole('button', { name })
+
+  beforeEach(() => window.history.replaceState(null, '', '/#/recipe/r%201'))
+
+  it('scales every amount, in the list and the steps, without moving focus', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE)
+    const more = button('More servings')
+    await user.click(more)
+    await user.click(more)
+
+    expect(screen.getByRole('group', { name: 'Servings' })).toHaveTextContent('6')
+    expect(items('Ingredients')).toEqual(['2¼ cups flour', '½ cup sugar', 'salt, a pinch'])
+    expect(items('Steps')[0]).toBe('Whisk 2¼ cups flour, ⅜ cup sugar and salt.')
+    expect(more).toHaveFocus()
+    expect(announced()).toContain('Scaled to 6 servings')
+  })
+
+  it('keeps the scale in the address and in the cook mode link, but not the edit link', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE)
+    await user.click(button('More servings'))
+    expect(window.location.hash).toBe('#/recipe/r%201?servings=5')
+    expect(screen.getByRole('link', { name: 'Start cooking' })).toHaveAttribute('href', '#/recipe/r%201/cook?servings=5')
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '#/recipe/r%201/edit')
+  })
+
+  it('notes what the amounts are scaled from, beside Reset', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE)
+    expect(screen.queryByText(/^Scaled/)).not.toBeInTheDocument()
+    await user.click(button('More servings'))
+    const note = screen.getByText('Scaled from 4 servings')
+    expect(note.parentElement).toContainElement(button('Reset'))
+    expect(button('Reset')).toHaveAccessibleDescription('Scaled from 4 servings')
+  })
+
+  it('says "about" when scaling makes an awkward amount', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE)
+    await user.click(button('More servings')) // 4 to 5: sugar 5/12 cup
+    expect(items('Ingredients')).toEqual(['1⅞ cups flour', 'about ⅜ cup sugar', 'salt, a pinch'])
+    const bold = [...within(screen.getByRole('region', { name: 'Steps' })).getAllByRole('listitem')[0].querySelectorAll('strong')]
+    expect(bold.map((b) => b.textContent)).toEqual(['1⅞ cups flour', 'about ⅜ cup sugar', 'salt'])
+  })
+
+  it('works by keyboard', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE)
+    const fewer = button('Fewer servings')
+    fewer.focus()
+    await user.keyboard('{Enter}')
+    await user.keyboard(' ')
+    expect(screen.getByRole('group', { name: 'Servings' })).toHaveTextContent('2')
+    expect(fewer).toHaveFocus()
+    expect(announced()).toContain('Scaled to 2 servings')
+    await user.tab()
+    expect(button('More servings')).toHaveFocus()
+    await user.tab()
+    expect(button('Reset')).toHaveFocus()
+  })
+
+  it('resets to the original, handing focus to + as Reset goes away', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE, false, { servings: 8 })
+    expect(items('Ingredients')[0]).toBe('3 cups flour')
+    await user.click(button('Reset'))
+    expect(items('Ingredients')[0]).toBe('1½ cups flour')
+    expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+    expect(button('More servings')).toHaveFocus()
+    expect(announced()).toContain('Back to the original 4 servings')
+    expect(window.location.hash).toBe('#/recipe/r%201')
+    expect(screen.getByRole('link', { name: 'Start cooking' })).toHaveAttribute('href', '#/recipe/r%201/cook')
+  })
+
+  it('stops at 1 serving, keeping focus on the unavailable button', async () => {
+    const user = userEvent.setup()
+    renderPage(RECIPE, false, { servings: 1 })
+    const fewer = button('Fewer servings')
+    expect(fewer).toHaveAttribute('aria-disabled', 'true')
+    await user.click(fewer)
+    expect(screen.getByRole('group', { name: 'Servings' })).toHaveTextContent('1')
+    expect(fewer).toHaveFocus()
+    expect(items('Ingredients')[0]).toBe('⅜ cup flour')
+  })
+
+  it('offers a multiplier for a recipe without servings', async () => {
+    const user = userEvent.setup()
+    renderPage({ ...RECIPE, servings: null })
+    const group = screen.getByRole('group', { name: 'Scale' })
+    expect(group).toHaveTextContent('1 times')
+    await user.click(button('Scale up'))
+    expect(group).toHaveTextContent('1½ times')
+    expect(items('Ingredients')[0]).toBe('2¼ cups flour')
+    expect(announced()).toContain('Scaled to 1½ times the amounts')
+    expect(window.location.hash).toBe('#/recipe/r%201?times=3/2')
+
+    const down = button('Scale down')
+    await user.click(down)
+    await user.click(down)
+    expect(items('Ingredients')[0]).toBe('¾ cup flour')
+    expect(down).toHaveAttribute('aria-disabled', 'true')
+    expect(announced()).toContain('Scaled to half the amounts')
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('shows whole-number servings only; other servings stay as text and use a multiplier', () => {
+    renderPage({ ...RECIPE, servings: 2.5 })
+    expect(screen.getByText('Serves 2.5')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Scale' })).toBeInTheDocument()
+  })
+
+  it('ignores a scale that does not fit the recipe', () => {
+    renderPage(RECIPE, false, { times: { num: 2, den: 1 } })
+    expect(items('Ingredients')[0]).toBe('1½ cups flour')
+    expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
+  })
+
+  it('has no axe violations while scaled', async () => {
+    renderPage(RECIPE, false, { servings: 5 })
+    expect(await axeViolations()).toEqual([])
+  })
+})
+
