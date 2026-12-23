@@ -50,7 +50,8 @@ export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props
         </p>
       )}
       {recipe.tags.length > 0 && <p className="meta">Tags: {recipe.tags.join(', ')}</p>}
-      {/* The photo shows only in the list, but a CC BY photo needs its credit; this is its page. */}
+      {/* The photo shows only in the list, but a CC BY photo needs its credit; this is its
+          page. The user's own photos need none. */}
       {credit && (
         <p className="meta">
           <a href={credit.href} rel="noopener noreferrer">

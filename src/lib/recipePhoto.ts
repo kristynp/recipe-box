@@ -1,8 +1,11 @@
-// A recipe's photo: a small picture from Wikimedia Commons, chosen by the user and stored in
-// the recipe itself (never hot-linked), with what is needed to credit it. Only public
-// domain, CC0 and CC BY photos are kept; CC BY ones are credited on the recipe page.
+// A recipe's photo, stored in the recipe itself as a small data URL (never hot-linked):
+// - the user's own, uploaded from their device and re-encoded there (so no EXIF or GPS);
+// - or one from Wikimedia Commons, chosen by the user, with what is needed to credit it.
+//   Only public domain, CC0 and CC BY photos are kept; CC BY ones are credited on the
+//   recipe page.
 
-export type RecipePhoto = {
+/** A photo from Wikimedia Commons. It has no `source` field (as stored before own photos). */
+export type CommonsPhoto = {
   /**
    * A small square JPEG (or PNG) as a data: URL, about 224 × 224 px. Only the built-in
    * sample recipe uses its bundled file's URL here instead; sanitizePhoto never accepts one.
@@ -16,6 +19,20 @@ export type RecipePhoto = {
   license: string
   /** The author as plain text; may be empty for public domain and CC0 photos. */
   author: string
+}
+
+/** The user's own photo: only the re-encoded image, nothing else about it. */
+export type OwnPhoto = {
+  source: 'own'
+  /** A small square JPEG data URL, about 224 × 224 px, made on the device. */
+  dataUrl: string
+}
+
+export type RecipePhoto = CommonsPhoto | OwnPhoto
+
+/** True for the user's own (uploaded) photo; false for a Commons one. */
+export function isOwnPhoto(photo: RecipePhoto): photo is OwnPhoto {
+  return 'source' in photo && photo.source === 'own'
 }
 
 /**
@@ -48,16 +65,25 @@ function isText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length <= max
 }
 
+/** True for a base64 JPEG or PNG data URL no longer than the cap. */
+export function isPhotoDataUrl(value: unknown): value is string {
+  return isText(value, MAX_PHOTO_DATA_URL_LENGTH) && DATA_URL.test(value)
+}
+
 /**
- * A photo from stored data, or undefined if anything about it is wrong: not a small
- * base64 JPEG or PNG data URL, not from a Commons file page, or a license that isn't
- * allowed. A CC BY photo must name its author, since its credit needs one. A bad photo
- * is dropped; the recipe is kept.
+ * A photo from stored data, or undefined if anything about it is wrong. Both kinds need a
+ * small base64 JPEG or PNG data URL. An own photo (`source: 'own'`) keeps only that; any
+ * other field is dropped. A photo with no `source` is a Commons one (as stored before own
+ * photos existed) and also needs a Commons file page and an allowed license; a CC BY photo
+ * must name its author, since its credit needs one. Any other `source` is unknown, so the
+ * photo is dropped. A bad photo is dropped; the recipe is kept.
  */
 export function sanitizePhoto(raw: unknown): RecipePhoto | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
-  const { dataUrl, title, pageUrl, license, author } = raw as Record<string, unknown>
-  if (!isText(dataUrl, MAX_PHOTO_DATA_URL_LENGTH) || !DATA_URL.test(dataUrl)) return undefined
+  const { source, dataUrl, title, pageUrl, license, author } = raw as Record<string, unknown>
+  if (!isPhotoDataUrl(dataUrl)) return undefined
+  if (source === 'own') return { source: 'own', dataUrl }
+  if (source !== undefined) return undefined
   if (!isText(pageUrl, 2000) || !isCommonsFilePage(pageUrl)) return undefined
   if (!isText(license, 40) || !isAllowedLicense(license)) return undefined
   if (!isText(title, 500) || !isText(author, 500)) return undefined
@@ -67,9 +93,10 @@ export function sanitizePhoto(raw: unknown): RecipePhoto | undefined {
 
 /**
  * The credit line a CC BY photo needs ("Photo: Kari Sullivan, CC BY 2.0, Wikimedia
- * Commons", linked to its Commons page), or null for public domain and CC0 photos.
+ * Commons", linked to its Commons page), or null for public domain and CC0 photos and the
+ * user's own photos.
  */
 export function photoCredit(photo: RecipePhoto | undefined): { text: string; href: string } | null {
-  if (!photo || !needsCredit(photo.license)) return null
+  if (!photo || isOwnPhoto(photo) || !needsCredit(photo.license)) return null
   return { text: `Photo: ${photo.author}, ${photo.license}, Wikimedia Commons`, href: photo.pageUrl }
 }

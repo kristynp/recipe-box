@@ -30,7 +30,7 @@ export type Recipe = {
   notes: string
   ingredients: Ingredient[]
   steps: Step[]
-  /** A small photo from Wikimedia Commons, shown in the recipe list; most recipes have none. */
+  /** A small photo (the user's own or from Wikimedia Commons), shown in the recipe list; most recipes have none. */
   photo?: RecipePhoto
   /**
    * When the recipe was last saved, as an ISO instant ("2026-12-20T15:04:05.000Z"). Sync

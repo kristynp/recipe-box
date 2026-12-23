@@ -650,8 +650,8 @@ a {
   margin: 0;
 }
 
-/* The editor's Photo section: the chosen photo with its license and buttons, or "Find a
-   photo"; the search panel reuses .paste-panel's box. */
+/* The editor's Photo section: the chosen photo with its license and buttons, or "Upload a
+   photo" and "Find a photo"; the search panel reuses .paste-panel's box. */
 .photo-chosen {
   display: flex;
   flex-wrap: wrap;
@@ -666,6 +666,11 @@ a {
 .photo-panel > label {
   display: block;
   font-weight: 600;
+}
+
+/* Change's panel: "Upload a photo" above the Commons search. */
+.photo-upload-again {
+  margin-bottom: 0.75rem;
 }
 
 .photo-search {

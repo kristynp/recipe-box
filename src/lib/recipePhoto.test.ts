@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isAllowedLicense,
+  isOwnPhoto,
   isCommonsFilePage,
   MAX_PHOTO_DATA_URL_LENGTH,
   needsCredit,
@@ -8,6 +9,8 @@ import {
   sanitizePhoto,
   type RecipePhoto,
 } from './recipePhoto'
+
+const OWN: RecipePhoto = { source: 'own', dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD=' }
 
 const PHOTO: RecipePhoto = {
   dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD=',
@@ -105,6 +108,39 @@ describe('sanitizePhoto', () => {
   })
 })
 
+describe('sanitizePhoto with an own photo', () => {
+  it('keeps an own photo, and reads a photo with no source as a Commons one', () => {
+    expect(sanitizePhoto(OWN)).toEqual(OWN)
+    const commons = sanitizePhoto(PHOTO)
+    expect(commons).toEqual(PHOTO)
+    expect(commons && isOwnPhoto(commons)).toBe(false)
+    expect(isOwnPhoto(OWN)).toBe(true)
+  })
+
+  it('keeps only the data URL of an own photo, dropping anything else about it', () => {
+    expect(sanitizePhoto({ ...PHOTO, source: 'own', exif: { gps: '1,2' } })).toEqual({
+      source: 'own',
+      dataUrl: PHOTO.dataUrl,
+    })
+  })
+
+  it('holds an own photo to the same data URL rules and cap', () => {
+    const prefix = 'data:image/jpeg;base64,'
+    const fits = prefix + 'A'.repeat(MAX_PHOTO_DATA_URL_LENGTH - prefix.length)
+    expect(sanitizePhoto({ source: 'own', dataUrl: fits })).toBeDefined()
+    expect(sanitizePhoto({ source: 'own', dataUrl: fits + 'A' })).toBeUndefined()
+    for (const dataUrl of ['https://example.com/me.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', 'blob:x', 42, undefined]) {
+      expect(sanitizePhoto({ source: 'own', dataUrl }), String(dataUrl)).toBeUndefined()
+    }
+  })
+
+  it('drops a photo with an unknown source, whatever else it has', () => {
+    for (const source of ['commons', 'camera', null, 1, '']) {
+      expect(sanitizePhoto({ ...PHOTO, source }), String(source)).toBeUndefined()
+    }
+  })
+})
+
 describe('photoCredit', () => {
   it('credits a CC BY photo by author and license, linked to its page', () => {
     expect(photoCredit(PHOTO)).toEqual({
@@ -117,5 +153,9 @@ describe('photoCredit', () => {
     expect(photoCredit({ ...PHOTO, license: 'CC0' })).toBeNull()
     expect(photoCredit({ ...PHOTO, license: 'Public domain' })).toBeNull()
     expect(photoCredit(undefined)).toBeNull()
+  })
+
+  it('shows no credit for the user’s own photo', () => {
+    expect(photoCredit(OWN)).toBeNull()
   })
 })

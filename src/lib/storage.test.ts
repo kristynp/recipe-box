@@ -193,6 +193,13 @@ describe('sanitizeRecipe', () => {
     expect(sanitizeRecipe({ ...RECIPE, photo: 'toast.jpg' })).toEqual(RECIPE)
   })
 
+  it('keeps an own photo with only its data URL, and drops a bad one', () => {
+    const own = { source: 'own' as const, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' }
+    expect(sanitizeRecipe({ ...RECIPE, photo: own })).toEqual({ ...RECIPE, photo: own })
+    expect(sanitizeRecipe({ ...RECIPE, photo: { ...own, title: 'IMG_1234', gps: '1,2' } })).toEqual({ ...RECIPE, photo: own })
+    expect(sanitizeRecipe({ ...RECIPE, photo: { ...own, dataUrl: 'blob:http://x/1' } })).toEqual(RECIPE)
+  })
+
   it('keeps a recipe with no photo free of a photo key', () => {
     expect(sanitizeRecipe(RECIPE)).not.toHaveProperty('photo')
     expect(sanitizeRecipe({ ...RECIPE, photo: null })).not.toHaveProperty('photo')

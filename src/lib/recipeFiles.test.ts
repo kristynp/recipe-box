@@ -69,6 +69,11 @@ describe('recipeFileText / parseRecipeFile', () => {
     expect(parseRecipeFile(JSON.stringify(old), 'recipe-abc')).toEqual(RECIPE)
   })
 
+  it('carries an own photo through the file', () => {
+    const withPhoto = { ...RECIPE, photo: { source: 'own' as const, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' } }
+    expect(parseRecipeFile(recipeFileText(withPhoto), 'recipe-abc')).toEqual(withPhoto)
+  })
+
   it('drops a bad photo from a file but keeps the recipe', () => {
     const text = JSON.stringify({ ...RECIPE, photo: { dataUrl: 'https://example.com/x.jpg' } })
     expect(parseRecipeFile(text, 'recipe-abc')).toEqual(RECIPE)
@@ -109,5 +114,13 @@ describe('sameRecipe', () => {
     expect(sameRecipe(RECIPE, { ...RECIPE, photo })).toBe(false)
     expect(sameRecipe({ ...RECIPE, photo }, { ...RECIPE, photo: { ...photo, dataUrl: 'data:image/jpeg;base64,/9j/4BBQ' } })).toBe(false)
     expect(sameRecipe({ ...RECIPE, photo }, { ...RECIPE, photo: { ...photo } })).toBe(true)
+  })
+
+  it('notices a Commons photo replaced by an own one with the same image', () => {
+    const own = { source: 'own' as const, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' }
+    const commons = { dataUrl: own.dataUrl, title: 'A', pageUrl: 'https://commons.wikimedia.org/wiki/File:A.jpg', license: 'CC0', author: '' }
+    expect(sameRecipe({ ...RECIPE, photo: commons }, { ...RECIPE, photo: own })).toBe(false)
+    expect(sameRecipe({ ...RECIPE, photo: own }, { ...RECIPE, photo: { ...own } })).toBe(true)
+    expect(sameRecipe(RECIPE, { ...RECIPE, photo: own })).toBe(false)
   })
 })

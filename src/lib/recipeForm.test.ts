@@ -295,6 +295,15 @@ describe('the photo', () => {
     const form = recipeToForm(SAMPLE_RECIPE)
     expect(hasChanges(form, { ...form, photo: null })).toBe(true)
   })
+
+  it('saves and loads an own photo the same way', () => {
+    const own = { source: 'own' as const, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' }
+    const saved = validateForm({ ...FORM, photo: own })
+    expect(saved.ok && saved.recipe.photo).toEqual(own)
+    expect(recipeToForm({ ...SAMPLE_RECIPE, photo: own }).photo).toEqual(own)
+    const form = recipeToForm({ ...SAMPLE_RECIPE, photo: own })
+    expect(hasChanges(form, { ...form, photo })).toBe(true)
+  })
 })
 
 describe('emptyForm and new rows', () => {
