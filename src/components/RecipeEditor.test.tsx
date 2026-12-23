@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { Recipe } from '../lib/recipe'
+import { SAMPLE_RECIPE } from '../lib/sampleRecipe'
 import { loadState, STORAGE_KEY } from '../lib/storage'
 import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
 
@@ -217,7 +218,41 @@ describe('editing a recipe', () => {
     })
     openAt('#/recipe/sample')
     await user.click(button('Make a copy to edit'))
-    expect(screen.getByText(/Couldn't save a copy/)).toHaveAttribute('role', 'status')
+    expect(await screen.findByText(/Couldn't save a copy/)).toHaveAttribute('role', 'status')
+  })
+
+  it("keeps the sample's photo in the copy, as a data URL read from the bundled file", async () => {
+    const user = userEvent.setup()
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46])
+    const fetchMock = vi.fn(async () => new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      openAt('#/recipe/sample')
+      await user.click(button('Make a copy to edit'))
+      await screen.findByRole('heading', { level: 2, name: 'Edit Lemony Chickpea and Spinach Skillet' })
+      expect(fetchMock).toHaveBeenCalledWith(SAMPLE_RECIPE.photo?.dataUrl)
+      expect(loadState().recipes[0].photo).toEqual({
+        ...SAMPLE_RECIPE.photo,
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("saves the copy without a photo when the sample's photo can't be read", async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+    try {
+      openAt('#/recipe/sample')
+      await user.click(button('Make a copy to edit'))
+      await screen.findByRole('heading', { level: 2, name: 'Edit Lemony Chickpea and Spinach Skillet' })
+      const [copy] = loadState().recipes
+      expect(copy.title).toBe(SAMPLE_RECIPE.title)
+      expect(copy).not.toHaveProperty('photo')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('does not edit the sample directly', () => {

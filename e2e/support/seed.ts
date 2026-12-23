@@ -7,8 +7,10 @@
 // tags and a source link, a recipe with no servings (scaled by a multiplier), a long title,
 // and a recipe with no ingredients or steps.
 
+import { readFileSync } from 'node:fs'
 import type { Fraction } from '../../src/lib/amount'
 import type { Recipe } from '../../src/lib/recipe'
+import type { RecipePhoto } from '../../src/lib/recipePhoto'
 
 /** The time the page's clock is fixed to: noon in Denver (the browser's time zone). */
 export const NOW = '2026-12-21T12:00:00-07:00'
@@ -102,6 +104,30 @@ export const SEEDED_RECIPES: Recipe[] = [
     updatedAt: SAVED_AT,
   },
 ]
+
+/**
+ * A real small JPEG (the sample recipe's 224 px photo), for seeded photos and for the fake
+ * Commons thumbnails (see ./commons.ts).
+ */
+export const PHOTO_JPEG = readFileSync(new URL('../../src/assets/sample-photo.jpg', import.meta.url))
+
+const photo = (title: string, license: string, author: string): RecipePhoto => ({
+  dataUrl: `data:image/jpeg;base64,${PHOTO_JPEG.toString('base64')}`,
+  title,
+  pageUrl: `https://commons.wikimedia.org/wiki/File:${title.replace(/ /g, '_')}.jpg`,
+  license,
+  author,
+})
+
+/**
+ * The seeded recipes with photos on two of them (a CC BY one, credited on its page, and a
+ * CC0 one on the longest title); the others keep the plain layout, so the list shows both.
+ */
+export const PHOTO_RECIPES: Recipe[] = SEEDED_RECIPES.map((recipe) => {
+  if (recipe.id === SOUP_ID) return { ...recipe, photo: photo('Tomato bean soup', 'CC BY 4.0', 'A. Cook') }
+  if (recipe.id === COOKIES_ID) return { ...recipe, photo: photo('Oatmeal cookies', 'CC0', '') }
+  return recipe
+})
 
 /** A recipe already in the fake GitHub repo, as if saved on another device. */
 export const otherDeviceRecipe: Recipe = {

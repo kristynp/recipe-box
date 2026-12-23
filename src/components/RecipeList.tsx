@@ -26,8 +26,16 @@ export function RecipeList({ recipes, isSample }: Props) {
           <li key={recipe.id}>
             {/* The tag sits outside the link so the underline stops at the title; it is
                 tied to the link as its description so screen readers still hear it. */}
-            <a href={recipeHref(recipe.id)} aria-describedby={isSample ? SAMPLE_TAG_ID : undefined}>
-              {displayTitle(recipe)}
+            <a
+              href={recipeHref(recipe.id)}
+              className={recipe.photo ? 'with-photo' : undefined}
+              aria-describedby={isSample ? SAMPLE_TAG_ID : undefined}
+            >
+              {/* Decorative: the title beside it names the recipe. */}
+              {recipe.photo && (
+                <img className="photo-thumb" src={recipe.photo.dataUrl} alt="" width={48} height={48} />
+              )}
+              <span>{displayTitle(recipe)}</span>
             </a>
             {isSample && (
               <>

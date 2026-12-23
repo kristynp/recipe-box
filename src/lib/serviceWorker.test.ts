@@ -30,6 +30,10 @@ describe('cacheKeyFor', () => {
     expect(key(get('https://api.github.com/repos/someone/recipes/contents/recipes'))).toBeNull()
     expect(key(get('https://api.github.com/recipe-box/assets/index-abc.js'))).toBeNull()
     expect(key(get('https://other.example/recipe-box/', { mode: 'navigate' }))).toBeNull()
+    // Wikimedia Commons photo searches and thumbnails are never cached.
+    expect(key(get('https://commons.wikimedia.org/w/api.php?action=query&origin=*'))).toBeNull()
+    expect(key(get('https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/X.jpg/500px-X.jpg'))).toBeNull()
+    expect(key(get('https://upload.wikimedia.org/wikipedia/commons/a/a6/X.jpg'))).toBeNull()
     // Same host, other scheme or port: another origin.
     expect(key(get('http://example.github.io/recipe-box/assets/index-abc.js'))).toBeNull()
     expect(key(get('https://example.github.io:8443/recipe-box/assets/index-abc.js'))).toBeNull()

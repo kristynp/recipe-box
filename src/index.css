@@ -118,6 +118,31 @@ a {
   line-height: 2;
 }
 
+/* A recipe with a photo: a small square photo (decorative; the title names the recipe)
+   and the title beside it, wrapping next to the photo rather than under it. The link
+   stays inline, so the bullet keeps its place; recipes without a photo are unchanged. */
+.recipe-list a.with-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.25rem 0;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.recipe-list a.with-photo > span {
+  min-width: 0;
+}
+
+.photo-thumb {
+  flex: none;
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
 .badge {
   margin-left: 0.25rem;
   padding: 0 0.375rem;
@@ -622,6 +647,83 @@ a {
 
 /* An empty status region (kept so later text is read out) takes no space. */
 .paste-result:empty {
+  margin: 0;
+}
+
+/* The editor's Photo section: the chosen photo with its license and buttons, or "Find a
+   photo"; the search panel reuses .paste-panel's box. */
+.photo-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.photo-chosen .meta {
+  margin: 0;
+}
+
+.photo-panel > label {
+  display: block;
+  font-weight: 600;
+}
+
+.photo-search {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.editor .photo-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Candidate photos: two columns at 320px, more on wider screens. Each is a real button,
+   its name the photo's title (the image's alt text) and its license. */
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.photo-choice:hover {
+  border-color: var(--link);
+  background: var(--bg);
+}
+
+.photo-choice img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.photo-status {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.photo-status:has(> span:empty) {
   margin: 0;
 }
 

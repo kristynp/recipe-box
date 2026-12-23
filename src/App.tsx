@@ -31,6 +31,7 @@ import {
   type Route,
 } from './lib/route'
 import { SAMPLE_RECIPE } from './lib/sampleRecipe'
+import { inlinePhoto } from './photoImage'
 import {
   deleteRecipe,
   loadPasteText,
@@ -179,8 +180,20 @@ export default function App({ initialLink = null }: Props) {
     return true
   }
 
-  function copySample(): boolean {
-    const copy = { ...SAMPLE_RECIPE, id: newRecipeId(saved), updatedAt: new Date().toISOString() }
+  /**
+   * Saves a copy of the sample and opens it. Its bundled photo becomes a data URL, as saved
+   * recipes need; if that fails (say, offline before the photo was cached), the copy is
+   * saved without it.
+   */
+  async function copySample(): Promise<boolean> {
+    const { photo, ...sample } = SAMPLE_RECIPE
+    const inlined = photo ? await inlinePhoto(photo) : undefined
+    const copy: Recipe = {
+      ...sample,
+      ...(inlined ? { photo: inlined } : {}),
+      id: newRecipeId(saved),
+      updatedAt: new Date().toISOString(),
+    }
     return saveAndGo(copy, editHref(copy.id), 'Copy saved. You are now editing your copy.')
   }
 

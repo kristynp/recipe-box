@@ -3,7 +3,8 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recipe } from '../../src/lib/recipe'
 import { settle } from './app'
-import { COOKIES_ID, OATS_ID, PASTED_TEXT, SEEDED_RECIPES, SOUP_ID } from './seed'
+import { fakeCommons } from './commons'
+import { COOKIES_ID, OATS_ID, PASTED_TEXT, PHOTO_RECIPES, SEEDED_RECIPES, SOUP_ID } from './seed'
 
 /** 320 is the narrowest phone; 640 stands in for 1280 at 200% zoom; 1280 is a laptop. */
 export const WIDTHS = [320, 640, 1280] as const
@@ -32,8 +33,12 @@ async function headerSynced(page: Page): Promise<void> {
 export const VIEWS: readonly View[] = [
   { name: 'list-sample', hash: '#/' },
   { name: 'list-seeded', hash: '#/', recipes: SEEDED_RECIPES },
+  // Two recipes with photos (one the longest title), two without.
+  { name: 'list-photos', hash: '#/', recipes: PHOTO_RECIPES },
   { name: 'recipe-sample', hash: '#/recipe/sample' },
   { name: 'recipe', hash: `#/recipe/${SOUP_ID}`, recipes: SEEDED_RECIPES },
+  // A CC BY photo's credit line.
+  { name: 'recipe-photo-credit', hash: `#/recipe/${SOUP_ID}`, recipes: PHOTO_RECIPES },
   { name: 'recipe-scaled', hash: `#/recipe/${SOUP_ID}?servings=9`, recipes: SEEDED_RECIPES },
   // No servings: scaled by a multiplier ("Scale − 2× +").
   { name: 'recipe-times-scaled', hash: `#/recipe/${OATS_ID}?times=3/2`, recipes: SEEDED_RECIPES },
@@ -58,6 +63,21 @@ export const VIEWS: readonly View[] = [
   },
   { name: 'editor-new', hash: '#/new' },
   { name: 'editor-edit', hash: `#/recipe/${SOUP_ID}/edit`, recipes: SEEDED_RECIPES },
+  // The photo search panel with its results (from the fake Commons in ./commons.ts).
+  {
+    name: 'editor-photo-search',
+    hash: `#/recipe/${SOUP_ID}/edit`,
+    recipes: SEEDED_RECIPES,
+    prepare: async (page) => {
+      await fakeCommons(page)
+      await page.getByRole('button', { name: 'Find a photo' }).click()
+      await page.getByRole('button', { name: 'Search', exact: true }).click()
+      await expect(page.getByRole('status').filter({ hasText: 'photos found' })).toBeVisible()
+      await settle(page)
+    },
+  },
+  // A recipe's chosen photo, with Change and Remove.
+  { name: 'editor-photo-chosen', hash: `#/recipe/${SOUP_ID}/edit`, recipes: PHOTO_RECIPES },
   { name: 'paste', hash: '#/paste', pasted: PASTED_TEXT },
   { name: 'paste-review', hash: '#/paste/review', pasted: PASTED_TEXT },
   {

@@ -27,6 +27,7 @@ import { ErrorSummary } from './ErrorSummary'
 import { IngredientRows, type IngredientPart } from './IngredientRows'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
 import { PasteRows, type PasteRowsResult } from './PasteRows'
+import { PhotoField } from './PhotoField'
 import { StepRows } from './StepRows'
 import { TextField } from './TextField'
 
@@ -287,6 +288,12 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
           value={form.tags}
           onChange={(value) => setField('tags', value)}
           autoComplete="off"
+        />
+
+        <PhotoField
+          photo={form.photo}
+          recipeTitle={form.title}
+          onChange={(photo) => setForm((f) => ({ ...f, photo }))}
         />
 
         <section aria-labelledby="edit-ingredients-title">

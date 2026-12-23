@@ -91,7 +91,7 @@ describe('RecipePage', () => {
   it('offers to copy the sample when it can', async () => {
     render(
       <main>
-        <RecipePage recipe={SAMPLE_RECIPE} isSample onCopy={() => true} />
+        <RecipePage recipe={SAMPLE_RECIPE} isSample onCopy={async () => true} />
       </main>,
     )
     expect(screen.getByRole('button', { name: 'Make a copy to edit' })).toBeInTheDocument()
@@ -267,3 +267,35 @@ describe('RecipePage scaling', () => {
   })
 })
 
+describe('RecipePage photo credit', () => {
+  const photo = {
+    dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+    title: 'Pancakes stack',
+    pageUrl: 'https://commons.wikimedia.org/wiki/File:Pancakes_stack.jpg',
+    license: 'CC BY 2.0',
+    author: 'Kari Sullivan',
+  }
+
+  it('credits a CC BY photo with its author and license, linked to its Commons page', async () => {
+    renderPage({ ...RECIPE, photo })
+    const credit = screen.getByRole('link', { name: 'Photo: Kari Sullivan, CC BY 2.0, Wikimedia Commons' })
+    expect(credit).toHaveAttribute('href', photo.pageUrl)
+    expect(credit).toHaveAttribute('rel', 'noopener noreferrer')
+    // The photo itself shows only in the list.
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('shows no credit for public domain or CC0 photos', () => {
+    renderPage({ ...RECIPE, photo: { ...photo, license: 'CC0' } })
+    expect(screen.queryByText(/Wikimedia Commons/)).not.toBeInTheDocument()
+    cleanup()
+    renderPage({ ...RECIPE, photo: { ...photo, license: 'Public domain' } })
+    expect(screen.queryByText(/Wikimedia Commons/)).not.toBeInTheDocument()
+  })
+
+  it('shows no credit for the sample, whose photo is CC0', () => {
+    renderPage(SAMPLE_RECIPE, true)
+    expect(screen.queryByText(/Photo:/)).not.toBeInTheDocument()
+  })
+})

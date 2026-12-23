@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useScale } from '../hooks/useScale'
 import { displayTitle, measureText, sourceLink, type Recipe } from '../lib/recipe'
+import { photoCredit } from '../lib/recipePhoto'
 import { cookHref, editHref, LIST_HREF, recipeHref } from '../lib/route'
 import { baseServings, scaleRecipe, type Scale } from '../lib/scale'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
@@ -11,7 +12,7 @@ type Props = {
   recipe: Recipe
   isSample: boolean
   /** Saves a copy of the sample and opens it in the editor; false if it couldn't be saved. */
-  onCopy?: () => boolean
+  onCopy?: () => Promise<boolean>
   /** The scale from the link (?servings=6); the stored recipe is never changed. */
   scale?: Scale
 }
@@ -19,11 +20,15 @@ type Props = {
 export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props) {
   const id = useId()
   const [copyFailed, setCopyFailed] = useState(false)
+  // Copying waits for the sample's photo to be read, so a second press meanwhile is ignored
+  // rather than saving a second copy.
+  const copying = useRef(false)
   const { scale, factor, linkScale, change } = useScale(recipe.servings, requested, (s) =>
     recipeHref(recipe.id, s),
   )
   const { ingredients, steps } = scaleRecipe(recipe, factor)
   const link = sourceLink(recipe.source)
+  const credit = photoCredit(recipe.photo)
   return (
     <article className="card" aria-labelledby={PAGE_HEADING_ID}>
       <p className="back">
@@ -45,6 +50,14 @@ export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props
         </p>
       )}
       {recipe.tags.length > 0 && <p className="meta">Tags: {recipe.tags.join(', ')}</p>}
+      {/* The photo shows only in the list, but a CC BY photo needs its credit; this is its page. */}
+      {credit && (
+        <p className="meta">
+          <a href={credit.href} rel="noopener noreferrer">
+            {credit.text}
+          </a>
+        </p>
+      )}
 
       <div className="actions">
         <a className="button" href={cookHref(recipe.id, linkScale)}>
@@ -59,7 +72,17 @@ export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => setCopyFailed(!onCopy())}
+            onClick={async () => {
+              if (copying.current) return
+              copying.current = true
+              try {
+                setCopyFailed(!(await onCopy()))
+              } catch {
+                setCopyFailed(true)
+              } finally {
+                copying.current = false
+              }
+            }}
           >
             Make a copy to edit
           </button>
