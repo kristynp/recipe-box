@@ -451,5 +451,9 @@ describe('squareCrop', () => {
     expect(squareCrop(500, 375)).toEqual({ x: 62, y: 0, size: 375 })
     expect(squareCrop(448, 600)).toEqual({ x: 0, y: 76, size: 448 })
     expect(squareCrop(300, 300)).toEqual({ x: 0, y: 0, size: 300 })
+    // Odd leftovers round down; very thin and very small images still give a square.
+    expect(squareCrop(4032, 3023)).toEqual({ x: 504, y: 0, size: 3023 })
+    expect(squareCrop(1, 1000)).toEqual({ x: 0, y: 499, size: 1 })
+    expect(squareCrop(100, 40)).toEqual({ x: 30, y: 0, size: 40 })
   })
 })

@@ -1,40 +1,53 @@
 // Turning images into the small photos stored in recipes. Browser-only (fetch, canvas,
-// createImageBitmap), so the download is not unit tested in jsdom; the crop and
-// URL checks it uses are in lib/commonsPhotos, with tests, and the e2e photo test runs it
-// in a real browser.
+// createImageBitmap), so this is not unit tested in jsdom; the crop and URL checks it uses
+// are in lib/commonsPhotos, the file checks and quality fallback in lib/photoUpload, all
+// with tests, and the e2e photo tests run it in a real browser.
 //
 // - downloadPhoto: a chosen Commons thumbnail, cut to a centered square, scaled to
 //   224 × 224 px on a canvas and kept as a JPEG data URL.
+// - preparePhoto: a photo the user uploaded from their device, decoded upright (by its EXIF
+//   orientation), cut and scaled the same way, and re-encoded as a new JPEG, so none of the
+//   original file (its EXIF and GPS data) is kept. Nothing is sent anywhere.
 // - inlinePhoto: the sample recipe's bundled photo (an asset URL) as a data URL, for a copy
 //   of the sample, which is saved and synced like any recipe.
 
 import { isCommonsImageUrl, PHOTO_SIZE, squareCrop } from './lib/commonsPhotos'
-import { MAX_PHOTO_DATA_URL_LENGTH, sanitizePhoto, type RecipePhoto } from './lib/recipePhoto'
+import { bestUnderCap, checkPhotoFile, type FileProblem } from './lib/photoUpload'
+import { sanitizePhoto, type RecipePhoto } from './lib/recipePhoto'
 
 const TIMEOUT_MS = 20_000
-/** JPEG qualities to try, best first, until the photo fits under the size cap. */
-const QUALITIES = [0.7, 0.5]
 
 /** network: it couldn't be downloaded or read; tooLarge: even the lower quality was over the cap. */
 export type DownloadResult = { ok: true; dataUrl: string } | { ok: false; error: 'network' | 'tooLarge' }
 
-/** The bitmap drawn as a 224 px square JPEG data URL, at the best quality under the cap. */
-function squareJpeg(bitmap: ImageBitmap): DownloadResult {
+/**
+ * notImage and tooBig: the file was refused before reading (see checkPhotoFile);
+ * unreadable: the browser couldn't decode it (such as HEIC on most desktop browsers);
+ * tooLarge: even the lower quality was over the cap.
+ */
+export type PrepareResult =
+  | { ok: true; dataUrl: string }
+  | { ok: false; error: FileProblem | 'unreadable' | 'tooLarge' }
+
+/** failed: the canvas couldn't draw it; tooLarge: even the lower quality was over the cap. */
+type Encoded = { ok: true; dataUrl: string } | { ok: false; error: 'failed' | 'tooLarge' }
+
+/**
+ * The bitmap drawn as a 224 px square JPEG data URL, at the best quality under the cap.
+ */
+function squareJpeg(bitmap: ImageBitmap): Encoded {
   const canvas = document.createElement('canvas')
   canvas.width = PHOTO_SIZE
   canvas.height = PHOTO_SIZE
   const context = canvas.getContext('2d')
-  if (!context) return { ok: false, error: 'network' }
+  if (!context) return { ok: false, error: 'failed' }
   const { x, y, size } = squareCrop(bitmap.width, bitmap.height)
   // White behind any transparent parts, which JPEG can't keep.
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE)
   context.drawImage(bitmap, x, y, size, size, 0, 0, PHOTO_SIZE, PHOTO_SIZE)
-  for (const quality of QUALITIES) {
-    const dataUrl = canvas.toDataURL('image/jpeg', quality)
-    if (dataUrl.length <= MAX_PHOTO_DATA_URL_LENGTH) return { ok: true, dataUrl }
-  }
-  return { ok: false, error: 'tooLarge' }
+  const dataUrl = bestUnderCap((quality) => canvas.toDataURL('image/jpeg', quality))
+  return dataUrl === null ? { ok: false, error: 'tooLarge' } : { ok: true, dataUrl }
 }
 
 /**
@@ -54,9 +67,37 @@ export async function downloadPhoto(url: string): Promise<DownloadResult> {
   }
   // Closed on every path, so its memory is freed at once.
   try {
-    return squareJpeg(bitmap)
+    const encoded = squareJpeg(bitmap)
+    if (encoded.ok) return encoded
+    return { ok: false, error: encoded.error === 'tooLarge' ? 'tooLarge' : 'network' }
   } catch {
     return { ok: false, error: 'network' }
+  } finally {
+    bitmap.close()
+  }
+}
+
+/**
+ * A photo file the user chose, as a small square JPEG data URL. It is decoded upright by its
+ * EXIF orientation (so phone photos aren't sideways) and always drawn and encoded anew, so
+ * the original bytes, with their EXIF and GPS data, are never kept.
+ */
+export async function preparePhoto(file: File): Promise<PrepareResult> {
+  const problem = checkPhotoFile(file)
+  if (problem) return { ok: false, error: problem }
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    return { ok: false, error: 'unreadable' }
+  }
+  // Closed on every path, so its memory (large, for a phone photo) is freed at once.
+  try {
+    const encoded = squareJpeg(bitmap)
+    if (encoded.ok) return encoded
+    return { ok: false, error: encoded.error === 'tooLarge' ? 'tooLarge' : 'unreadable' }
+  } catch {
+    return { ok: false, error: 'unreadable' }
   } finally {
     bitmap.close()
   }
