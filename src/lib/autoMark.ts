@@ -88,11 +88,19 @@ type Finder = {
   mentions: (text: string) => Map<string, Range[]>
 }
 
+/** The most words a shorter form of a name can have ("cinnamon stick", not more). */
+const SHORT_WORDS = 3
+/** Words a shorter form can't start with: "and pepper" is not a name for "salt and pepper". */
+const JOINING_WORDS = new Set(['and', 'or', 'of', 'with', 'in', 'for', 'to', 'the', 'a', 'an', 'plus', '&'])
+
 /**
  * Finds ingredient mentions: whole words, any case, longer names first (so "olive oil"
  * wins over "oil"), never inside braces. When a text doesn't mention an ingredient's full
- * name, its last word stands in for it ("chickpeas" for "canned chickpeas"), if no other
- * ingredient's name has that word. Names a mark can't hold (see canMark) are skipped.
+ * name, the end of the name stands in for it: its last two or three words ("cinnamon
+ * stick" for "3-inch cinnamon stick") or its last word ("chickpeas" for "canned
+ * chickpeas"), longest first, if no other ingredient's name has those words. The mention
+ * found covers the whole shorter form, so its mark replaces all of it. Names a mark can't
+ * hold (see canMark) are skipped.
  */
 function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   const byKey = new Map<string, MarkIngredient>()
@@ -103,10 +111,16 @@ function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
     }
   }
 
-  // How many ingredients' names contain each word, for the last-word rule.
-  const wordUse = new Map<string, number>()
+  // How many ingredients' names contain each run of up to SHORT_WORDS words, for the
+  // shorter-name rule.
+  const phraseUse = new Map<string, number>()
   for (const key of byKey.keys()) {
-    for (const word of new Set(key.split(' '))) wordUse.set(word, (wordUse.get(word) ?? 0) + 1)
+    const words = key.split(' ')
+    const phrases = new Set<string>()
+    for (let i = 0; i < words.length; i++) {
+      for (let n = 1; n <= SHORT_WORDS && i + n <= words.length; n++) phrases.add(words.slice(i, i + n).join(' '))
+    }
+    for (const phrase of phrases) phraseUse.set(phrase, (phraseUse.get(phrase) ?? 0) + 1)
   }
   const candidate = (key: string, phrase: string): Candidate => ({
     key,
@@ -115,13 +129,16 @@ function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   })
   const byLength = (a: Candidate, b: Candidate) => b.phrase.length - a.phrase.length
   const full = [...byKey.keys()].map((key) => candidate(key, key)).sort(byLength)
-  const heads: Candidate[] = []
+  const shorter: Candidate[] = []
   for (const key of byKey.keys()) {
     const words = key.split(' ')
-    const head = words[words.length - 1]
-    if (words.length > 1 && head.length > 2 && wordUse.get(head) === 1) heads.push(candidate(key, head))
+    for (let n = Math.min(SHORT_WORDS, words.length - 1); n >= 1; n--) {
+      const phrase = words.slice(-n).join(' ')
+      const usable = n === 1 ? phrase.length > 2 : !JOINING_WORDS.has(words[words.length - n])
+      if (usable && phraseUse.get(phrase) === 1) shorter.push(candidate(key, phrase))
+    }
   }
-  heads.sort(byLength)
+  shorter.sort(byLength)
 
   /** Where a name may start: each word of the text, by its lower-case form. */
   function wordStarts(lower: string): Map<string, number[]> {
@@ -166,7 +183,9 @@ function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
       }
     }
     full.forEach(search)
-    heads.filter(({ key }) => !found.has(key)).forEach(search)
+    // Every shorter form of a name not found in full, so a second, shorter mention ("the
+    // stick" after "the cinnamon stick") still counts as a second use.
+    shorter.filter(({ key }) => !found.has(key)).forEach(search)
     for (const ranges of found.values()) ranges.sort((a, b) => a.start - b.start)
     return found
   }
@@ -241,7 +260,9 @@ export function suggestMarks(
       checks.push(`“${name}” is used in more than one step: add the amount each step uses, like ${example}.`)
     } else if (inSteps.length > 1) {
       const numbers = inSteps.map(numberOf)
-      checks.push(`“${name}” is used in ${stepList(numbers)}: add the amount each step uses, like ${example}.`)
+      checks.push(
+        `“${name}” is mentioned in ${stepList(numbers)}: mark each step that uses it, with the amount it uses if it uses only part, like ${example}.`,
+      )
     } else {
       const i = inSteps[0]
       const ranges = found[i].get(key) ?? []

@@ -41,6 +41,28 @@ describe('suggestMarks: finding mentions', () => {
     expect(marked(['vitamin c'], 'Add c to taste.')).toBe('Add c to taste.')
   })
 
+  it('falls back to the last two or three words, and marks the whole phrase', () => {
+    expect(marked(['4-inch rosemary sprig'], 'Add the rosemary sprig.')).toBe('Add the {4-inch rosemary sprig}.')
+    expect(marked(['whole star anise pods'], 'Add star anise pods.')).toBe('Add {whole star anise pods}.')
+    expect(marked(['plump green olives', 'olive oil'], 'Add oil, green olives and salt.')).toBe(
+      'Add {olive oil}, {plump green olives} and salt.',
+    )
+    // The longest shorter form found wins, so no stray word is left before the mark.
+    expect(marked(['5 cm lemongrass stalk'], 'Add the lemongrass stalk.')).toBe('Add the {5 cm lemongrass stalk}.')
+  })
+
+  it('uses a shorter form only when no other name has it, and never one that starts with "and"', () => {
+    expect(marked(['dried thyme sprigs', 'fresh thyme sprigs'], 'Add the thyme sprigs.')).toBe('Add the thyme sprigs.')
+    expect(marked(['salt and black pepper'], 'Add oil and black pepper.')).toBe('Add oil and {salt and black pepper}.')
+    expect(marked(['salt and pepper'], 'Add oil and pepper.')).toBe('Add oil and {salt and pepper}.')
+  })
+
+  it('counts a shorter mention after a longer one as a second use', () => {
+    const result = suggestMarks(['Add the cinnamon stick, then take out the stick.'], items('3-inch cinnamon stick'))
+    expect(result.steps).toEqual(['Add the cinnamon stick, then take out the stick.'])
+    expect(result.checks[0]).toMatch(/^Step 1 may use only part of the 3-inch cinnamon stick/)
+  })
+
   it('never marks inside braces in the pasted text, and escapes them', () => {
     expect(marked(['flour'], 'Dust with {flour} and flour.')).toBe('Dust with {{flour}} and {flour}.')
     expect(marked(['flour'], 'Shape into a } or a {.')).toBe('Shape into a }} or a {{.')
@@ -98,14 +120,14 @@ describe('suggestMarks: partial uses', () => {
     const result = suggestMarks(['Add the sugar.', 'Rest.', 'Dust with sugar.', 'Top with sugar.'], [sugar])
     expect(result.steps).toEqual(['Add the sugar.', 'Rest.', 'Dust with sugar.', 'Top with sugar.'])
     expect(result.checks).toEqual([
-      '“sugar” is used in steps 1, 3 and 4: add the amount each step uses, like {sugar: ½ cup}.',
+      '“sugar” is mentioned in steps 1, 3 and 4: mark each step that uses it, with the amount it uses if it uses only part, like {sugar: ½ cup}.',
     ])
   })
 
   it('counts a last-word mention as a use in that step', () => {
     const result = suggestMarks(['Drain the chickpeas.', 'Add the canned chickpeas.'], items('canned chickpeas'))
     expect(result.steps).toEqual(['Drain the chickpeas.', 'Add the canned chickpeas.'])
-    expect(result.checks[0]).toMatch(/^“canned chickpeas” is used in steps 1 and 2/)
+    expect(result.checks[0]).toMatch(/^“canned chickpeas” is mentioned in steps 1 and 2/)
   })
 
   it('does not mark an ingredient its step mentions twice', () => {
@@ -219,7 +241,7 @@ describe('suggestMarks: partial uses', () => {
       'Step 4 may use only part of the sugar: mark it like {sugar: ½ cup}, or {sugar} if it uses all of it.',
     ])
     const two = suggestMarks(['Add sugar.', 'More sugar.'], [sugar], { stepNumbers: [3, 7] })
-    expect(two.checks[0]).toMatch(/used in steps 3 and 7/)
+    expect(two.checks[0]).toMatch(/mentioned in steps 3 and 7/)
   })
 
   it('uses the singular unit in examples', () => {

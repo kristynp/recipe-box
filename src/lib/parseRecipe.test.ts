@@ -216,7 +216,7 @@ Keeps for 3 days in a sealed tin.`
   it('reads headings, title and yield', () => {
     expect(form.title).toBe('Oat Crumble Bars')
     expect(form.servings).toBe('16')
-    expect(form.notes).toBe('Keeps for 3 days in a sealed tin.')
+    expect(form.notes).toBe('Makes 16 bars\n\nKeeps for 3 days in a sealed tin.')
   })
 
   it('adds ingredient sub-headings to the notes of the ingredients under them', () => {
@@ -311,6 +311,35 @@ describe('splitSteps', () => {
     expect(splitSteps(['- Mix.', '- Rest.', '', 'Bake it.'])).toEqual(['Mix.', 'Rest.', 'Bake it.'])
   })
 
+  it('reads one step per line when every line ends a sentence, even with blank lines', () => {
+    expect(splitSteps(['Soak the beans overnight.', 'Drain them well!', '', 'Cook until tender.', 'Is it soft? Serve.'])).toEqual([
+      'Soak the beans overnight.',
+      'Drain them well!',
+      'Cook until tender.',
+      'Is it soft? Serve.',
+    ])
+    expect(splitSteps(['For the glaze:', 'Whisk the sugar.', '', 'Pour it over (see Note 1).'])).toEqual([
+      'For the glaze: Whisk the sugar.',
+      'Pour it over (see Note 1).',
+    ])
+  })
+
+  it('reads one step per line when only the last line lacks a full stop', () => {
+    expect(splitSteps(['Soak the beans overnight.', '', 'Drain them.', 'Serve warm', ''])).toEqual([
+      'Soak the beans overnight.',
+      'Drain them.',
+      'Serve warm',
+    ])
+  })
+
+  it('still joins a step that wraps across lines, when a line does not end a sentence', () => {
+    expect(splitSteps(['Soak the beans', 'overnight.', 'Drain them.', '', 'Cook until tender.'])).toEqual([
+      'Soak the beans overnight. Drain them.',
+      'Cook until tender.',
+    ])
+    expect(splitSteps(['1. Soak the beans.', 'Drain them.', '', '2. Cook.'])).toEqual(['Soak the beans. Drain them.', 'Cook.'])
+  })
+
   it('reads one step per line when there are no blank lines or numbers', () => {
     expect(splitSteps(['Mix.', 'Rest.', 'Bake.'])).toEqual(['Mix.', 'Rest.', 'Bake.'])
   })
@@ -333,23 +362,100 @@ describe('servings, yield and source lines', () => {
     ['Servings: 6', '6'],
     ['SERVINGS 2', '2'],
     ['Yield: 4 servings', '4'],
+    ['Servings: 4 servings', '4'],
     ['Yields 8', '8'],
     ['Makes 12', '12'],
-    ['Makes about 24 cookies', '24'],
   ])('reads %j as %j servings', (line, servings) => {
     const { form } = parsed(`Biscuits\n${line}\n2 cups flour\nMix the flour.`)
     expect(form.servings).toBe(servings)
     expect(form.notes).toBe('')
   })
 
-  it.each(['Serves 4-6', 'Serves 4 to 6', 'Makes 1 1/2 cups', 'Yield: one loaf'])(
-    'keeps %j in the notes, since it is not one whole number',
-    (line) => {
-      const { form } = parsed(`Biscuits\n${line}\n2 cups flour\nMix the flour.`)
-      expect(form.servings).toBe('')
-      expect(form.notes).toBe(line)
-    },
-  )
+  it.each([
+    ['Serves 4-6', '4'],
+    ['Serves 4 to 6', '4'],
+    ['Serves 4 (about 2 cups each)', '4'],
+    ['Serves 4 hungry people', '4'],
+    ['Servings: 4 salt', '4'],
+  ])('reads the first number of %j as %j servings, and keeps the line in the notes', (line, servings) => {
+    const { form } = parsed(`Biscuits\n${line}\n2 cups flour\nMix the flour.`)
+    expect(form.servings).toBe(servings)
+    expect(form.notes).toBe(line)
+  })
+
+  it.each(['Serves a crowd', 'Servings: 3 cups'])('keeps %j in the notes as written, with no servings', (line) => {
+    const { form } = parsed(`Biscuits\n${line}\n2 cups flour\nMix the flour.`)
+    expect(form.servings).toBe('')
+    expect(form.notes).toBe(line)
+  })
+
+  it.each([
+    ['Yield: one loaf', 'Makes one loaf'],
+    ['Yield: 2 cups', 'Makes 2 cups'],
+    ['Yields 1 quart', 'Makes 1 quart'],
+    ['Makes 1 1/2 cups', 'Makes 1 1/2 cups'],
+    ['Yield: 4-6 servings', 'Makes 4-6 servings'],
+    ['Makes 500 ml', 'Makes 500 ml'],
+  ])('keeps a yield that is not a number of servings, %j, in the notes as %j', (line, note) => {
+    const { form } = parsed(`Biscuits\n${line}\n2 cups flour\nMix the flour.`)
+    expect(form.servings).toBe('')
+    expect(form.notes).toBe(note)
+  })
+
+  it.each([
+    ['Makes about 24 cookies', '24', 'Makes about 24 cookies'],
+    ['Makes 12 slices', '12', 'Makes 12 slices'],
+    ['Yield: 2 loaves', '2', 'Makes 2 loaves'],
+    ['Yield: 6 portions', '6', ''],
+    ['Makes 4 people', '4', ''],
+  ])('reads a counted yield, %j, as %j servings, keeping what it counts in the notes', (line, servings, note) => {
+    const { form } = parsed(`Biscuits\n${line}\n2 cups flour\nMix the flour.`)
+    expect(form.servings).toBe(servings)
+    expect(form.notes).toBe(note)
+  })
+
+  it('reads a servings value split across lines', () => {
+    const { form } = parsed(`Biscuits\nServings:\n6\nservings\nIngredients\n2 cups flour\nSteps\nMix the flour.`)
+    expect(form.servings).toBe('6')
+    expect(form.notes).toBe('')
+  })
+
+  it('does not take ingredients after a split servings value', () => {
+    const { form } = parsed(`Pancakes\nServings:\n4\n1 cup flour\n2 eggs\nWhisk the flour and eggs.`)
+    expect(form.servings).toBe('4')
+    expect(form.notes).toBe('')
+    expect(ingredients(form).map((row) => row.name)).toEqual(['flour', 'eggs'])
+  })
+
+  it.each(['pinch of salt', 'salt and pepper'])('keeps %j as an ingredient after a split servings value', (line) => {
+    const { form } = parsed(`Pancakes\nIngredients\nServings:\n4\n${line}\n1 cup flour\nSteps\nMix the flour and salt.`)
+    expect(form.servings).toBe('4')
+    expect(form.notes).toBe('')
+    expect(ingredients(form)).toHaveLength(2)
+    expect(ingredients(form)[0].name).toMatch(/salt/)
+  })
+
+  it('drops course, cuisine, keyword, author and calories lines, and an empty label', () => {
+    const { form } = parsed(`Biscuits
+Author: A. Baker
+Course: Breakfast
+Cuisine: Southern
+Keyword: biscuits, quick bread
+Calories: 180kcal
+Yield:
+
+Ingredients
+2 cups flour
+Steps
+Mix the flour.`)
+    expect(form.title).toBe('Biscuits')
+    expect(form.notes).toBe('')
+  })
+
+  it('cleans up time lines shown twice, and splits several on one line', () => {
+    const { form } = parsed(`Biscuits\nPrep Time: 10minutes minsBake Time: 12minutes mins\n2 cups flour\nMix the flour.`)
+    expect(form.notes).toBe('Prep Time: 10 minutes\nBake Time: 12 minutes')
+  })
 
   it('keeps time lines in the notes', () => {
     const { form } = parsed(`Biscuits\nPrep time: 10 minutes\nCook Time: 15 minutes\n2 cups flour\nMix the flour.`)
@@ -429,8 +535,8 @@ Steps
     ])
     expect(checks).toEqual([
       '“sugar” is divided: add the amount each step uses, like {sugar: ½ cup}.',
-      '“flour” is used in steps 2 and 3: add the amount each step uses, like {flour: ½ cup}.',
-      '“butter” is used in steps 2 and 4: add the amount each step uses, like {butter: ½ tbsp}.',
+      '“flour” is mentioned in steps 2 and 3: mark each step that uses it, with the amount it uses if it uses only part, like {flour: ½ cup}.',
+      '“butter” is mentioned in steps 2 and 4: mark each step that uses it, with the amount it uses if it uses only part, like {butter: ½ tbsp}.',
       'Step 3 may use only part of the eggs: mark it like {eggs: 1}, or {eggs} if it uses all of it.',
       REMINDER(1),
     ])
@@ -600,5 +706,241 @@ describe('a typical recipe', () => {
     for (let i = 0; i < 20; i++) parseRecipe(text)
     // 20 reads of about 80 lines each, with a wide margin for slow test machines.
     expect(performance.now() - started).toBeLessThan(1000)
+  })
+})
+
+describe('recipe-card chrome', () => {
+  it('drops buttons, scale toggles and prompts, and keeps the rest', () => {
+    const { form, checks } = parsed(`Jump to Recipe
+Garlic Green Beans
+ Print
+ Pin
+Rate
+►
+Ingredients
+1x
+2x
+3x
+1 lb green beans, trimmed
+2 cloves garlic, sliced
+Instructions
+Steam the green beans until bright.
+Toss with the garlic.
+Notes
+Tried this recipe? Leave a comment below!
+Good with lemon too.`)
+    expect(form.title).toBe('Garlic Green Beans')
+    expect(form.notes).toBe('Good with lemon too.')
+    expect(ingredients(form).map((row) => row.name)).toEqual(['green beans', 'garlic'])
+    expect(steps(form)).toEqual(['Steam the {green beans} until bright.', 'Toss with the {garlic}.'])
+    expect(checks).toEqual([REMINDER(2)])
+  })
+
+  it('puts an equipment section in the notes as one line, as written', () => {
+    const { form } = parsed(`Toast
+Ingredients
+2 slices bread
+Equipment
+▢ Cast-Iron (10-inch) Skillet
+Tongs
+Cook Mode
+Prevent your screen from going dark
+Instructions
+Toast the bread in the skillet.`)
+    expect(ingredients(form).map((row) => row.name)).toEqual(['bread'])
+    expect(form.notes).toBe('Equipment: Cast-Iron (10-inch) Skillet, Tongs')
+    expect(steps(form)).toEqual(['Toast the {bread} in the skillet.'])
+  })
+
+  it('drops a nutrition section', () => {
+    const { form } = parsed(`Toast
+Ingredients
+2 slices bread
+Instructions
+Toast the bread.
+Nutrition
+Calories: 160 | Fat: 2 g
+Serving Size: 1 slice
+Notes
+Use day-old bread.`)
+    expect(form.notes).toBe('Use day-old bread.')
+  })
+})
+
+// A recipe card as copied from a blog using a WP-Recipe-Maker-style plugin: the yield split
+// across lines and run into the times, buttons, scale toggles, an equipment list and a
+// cook-mode switch, and one step per line with a blank line between some.
+const WPRM_CARD = `Mulled Cider for a Crowd
+Yield: 
+4
+ cups Prep Time: 5minutes minsCook Time: 25minutes minsTotal Time: 30minutes mins
+Warm cider with a little spice, handy for a chilly evening with friends.
+ Print
+ Pin
+ Rate
+Watch the Video
+
+
+
+►
+Ingredients 
+1x
+2x
+3x
+
+4 cups (950 ml) fresh apple cider
+1 4-inch vanilla bean, split, or 1 tsp vanilla extract
+2 whole star anise pods, lightly crushed (a whole one looks nice in the pot)
+1/2- inch (~5 g) fresh turmeric, peeled and thinly sliced
+2 rooibos tea bags or sub 2 tsp loose rooibos, depending on brand (See Note 1)
+1 orange, sliced into rounds
+2 tbsp (30 ml) maple syrup, or honey
+
+Equipment
+Large (3-4 Quart) Pot
+Fine Sieve
+
+Cook Mode
+Prevent your screen from going dark
+Instructions 
+Set a big pot over medium heat. Tip in the cider, then drop in vanilla bean, star anise pods, and turmeric (See Note 2). Once it steams, add the tea bags.
+Let it bubble very gently for 15-20 minutes so the spices can steep.
+
+Stir in the orange and maple syrup. Hold over low heat for 5 minutes more.
+Ladle through a sieve into mugs
+Notes
+Note 1: Any caffeine-free tea will do.
+Note 2: Bash the spices a little for more warmth.
+Did you make this recipe? Share a photo and tag us!`
+
+describe('a pasted WP-Recipe-Maker-style card', () => {
+  const { form, checks } = parsed(WPRM_CARD)
+
+  it('reads the title, and keeps the yield, times, equipment and notes, without the chrome', () => {
+    expect(form.title).toBe('Mulled Cider for a Crowd')
+    expect(form.servings).toBe('')
+    expect(form.notes).toBe(`Makes 4 cups
+Prep Time: 5 minutes
+Cook Time: 25 minutes
+Total Time: 30 minutes
+Equipment: Large (3-4 Quart) Pot, Fine Sieve
+
+Warm cider with a little spice, handy for a chilly evening with friends.
+
+Note 1: Any caffeine-free tea will do.
+Note 2: Bash the spices a little for more warmth.`)
+  })
+
+  it('reads the ingredients, without the scale toggles or equipment', () => {
+    expect(ingredients(form)).toEqual([
+      { amount: '4', unit: 'cups', name: 'fresh apple cider', note: '950 ml' },
+      { amount: '1', unit: '', name: '4-inch vanilla bean', note: 'split, or 1 tsp vanilla extract' },
+      { amount: '2', unit: '', name: 'whole star anise pods', note: 'lightly crushed (a whole one looks nice in the pot)' },
+      { amount: '½', unit: 'inch', name: 'fresh turmeric', note: '~5 g, peeled and thinly sliced' },
+      { amount: '2', unit: '', name: 'rooibos tea bags', note: 'or sub 2 tsp loose rooibos, depending on brand (See Note 1)' },
+      { amount: '1', unit: '', name: 'orange', note: 'sliced into rounds' },
+      { amount: '2', unit: 'tbsp', name: 'maple syrup', note: '30 ml, or honey' },
+    ])
+  })
+
+  it('reads one step per line, and marks whole shorter mentions', () => {
+    expect(steps(form)).toEqual([
+      'Set a big pot over medium heat. Tip in the {fresh apple cider}, then drop in {4-inch vanilla bean}, {whole star anise pods}, and {fresh turmeric} (See Note 2). Once it steams, add the {rooibos tea bags}.',
+      'Let it bubble very gently for 15-20 minutes so the spices can steep.',
+      'Stir in the {orange} and {maple syrup}. Hold over low heat for 5 minutes more.',
+      'Ladle through a sieve into mugs',
+    ])
+    expect(checks).toEqual([REMINDER(2)])
+  })
+})
+
+// A card as copied from a blog using a Tasty-Recipes-style plugin: labelled details at the
+// top, a description, a scale line, numbered steps (one wrapped), notes and nutrition.
+const TASTY_CARD = `Lemony White Bean Soup
+
+Author: A. Cook
+Prep Time: 10 mins
+Cook Time: 25 mins
+Total Time: 35 mins
+Yield: 4 servings 1x
+Category: Soup
+Cuisine: Mediterranean
+Diet: Vegetarian
+
+Print Recipe
+Pin Recipe
+
+Description
+A bright, brothy soup that comes together from the pantry.
+
+Ingredients
+Scale 1x 2x 3x
+2 tbsp olive oil
+1 medium onion, finely chopped
+3 cloves garlic, minced
+2 (15 oz) cans cannellini beans, drained and rinsed
+4 cups vegetable broth, or chicken broth
+1 lemon, zested and juiced
+Salt and pepper, to taste
+
+Instructions
+1. Warm the olive oil in a large pot over medium heat. Add the onion and cook until soft, about 6 minutes.
+2. Stir in the garlic and cook for 1 minute.
+3. Add the beans and broth. Bring to a simmer
+and cook for 15 minutes.
+4. Mash some of the beans against the pot to thicken the soup. Stir in the lemon and season with salt and pepper.
+
+Notes
+Keeps for 4 days in the fridge.
+
+Nutrition
+Serving Size: 1 1/2 cups
+Calories: 240
+Sugar: 3 g
+Fat: 7 g
+
+Keywords: white bean soup, lemon soup
+
+Did you make this recipe?
+Share a photo and tag us!`
+
+describe('a pasted Tasty-Recipes-style card', () => {
+  const { form, checks } = parsed(TASTY_CARD)
+
+  it('reads the title and servings, and keeps only the times, description and notes', () => {
+    expect(form.title).toBe('Lemony White Bean Soup')
+    expect(form.servings).toBe('4')
+    expect(form.notes).toBe(`Prep Time: 10 mins
+Cook Time: 25 mins
+Total Time: 35 mins
+
+A bright, brothy soup that comes together from the pantry.
+
+Keeps for 4 days in the fridge.`)
+  })
+
+  it('reads the ingredients, without the scale line', () => {
+    expect(ingredients(form)).toEqual([
+      { amount: '2', unit: 'tbsp', name: 'olive oil', note: '' },
+      { amount: '1', unit: '', name: 'medium onion', note: 'finely chopped' },
+      { amount: '3', unit: 'cloves', name: 'garlic', note: 'minced' },
+      { amount: '2', unit: 'cans', name: 'cannellini beans', note: '15 oz, drained and rinsed' },
+      { amount: '4', unit: 'cups', name: 'vegetable broth', note: 'or chicken broth' },
+      { amount: '1', unit: '', name: 'lemon', note: 'zested and juiced' },
+      { amount: '', unit: '', name: 'Salt and pepper', note: 'to taste' },
+    ])
+  })
+
+  it('reads numbered steps, joining the wrapped one, and leaves a twice-used ingredient unmarked', () => {
+    expect(steps(form)).toEqual([
+      'Warm the {olive oil} in a large pot over medium heat. Add the {medium onion} and cook until soft, about 6 minutes.',
+      'Stir in the {garlic} and cook for 1 minute.',
+      'Add the beans and {vegetable broth}. Bring to a simmer and cook for 15 minutes.',
+      'Mash some of the beans against the pot to thicken the soup. Stir in the {lemon} and season with {Salt and pepper}.',
+    ])
+    expect(checks).toEqual([
+      '“cannellini beans” is mentioned in steps 3 and 4: mark each step that uses it, with the amount it uses if it uses only part, like {cannellini beans: ½ can}.',
+      REMINDER(4),
+    ])
   })
 })

@@ -95,6 +95,14 @@ describe('pasteSteps', () => {
     expect(ok(pasteSteps(form({}), 'Mix.\nBake.\nCool.')).message).toBe('Added 3 steps.')
   })
 
+  it('splits paragraphs whose lines all end a sentence into one step per line', () => {
+    expect(ok(pasteSteps(form({}), 'Mix it.\nRest it.\n\nBake it.')).form.steps.map((s) => s.text)).toEqual([
+      'Mix it.',
+      'Rest it.',
+      'Bake it.',
+    ])
+  })
+
   it('does not mark partial uses, numbering the checks by where the steps land', () => {
     const start = form({ ingredients, steps: [{ id: 'one', text: 'Heat the oven.' }] })
     const result = ok(pasteSteps(start, 'Cream the butter with half the sugar.\nAdd the rest of the sugar.'))
@@ -105,7 +113,7 @@ describe('pasteSteps', () => {
     ])
     expect(result.first).toBe(1)
     expect(result.checks).toEqual([
-      '“sugar” is used in steps 2 and 3: add the amount each step uses, like {sugar: ½ cup}.',
+      '“sugar” is mentioned in steps 2 and 3: mark each step that uses it, with the amount it uses if it uses only part, like {sugar: ½ cup}.',
       "Ingredient marks were added to 1 step; check each step's preview.",
     ])
   })

@@ -162,7 +162,7 @@ describe('Paste steps', () => {
     const status = screen.getByText('Added 2 steps.').closest('[role="status"]') as HTMLElement
     expect(within(status).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Step 2 may use only part of the flour: mark it like {flour: ½ cup}, or {flour} if it uses all of it.',
-      '“sugar” is used in steps 1 and 2: add the amount each step uses, like {sugar: ½ cup}.',
+      '“sugar” is mentioned in steps 1 and 2: mark each step that uses it, with the amount it uses if it uses only part, like {sugar: ½ cup}.',
       "Ingredient marks were added to 1 step; check each step's preview.",
     ])
     const preview = screen.getAllByText('Preview:')[0].parentElement as HTMLElement
