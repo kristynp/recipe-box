@@ -37,6 +37,8 @@ const UNITS: [UnitForms, string[]][] = [
   [{ one: 'handful', many: 'handfuls' }, ['handful', 'handfuls']],
   [{ one: 'head', many: 'heads' }, ['head', 'heads']],
   [{ one: 'piece', many: 'pieces' }, ['piece', 'pieces']],
+  // A length, as in "½ inch fresh ginger". Not "in", which is an everyday word.
+  [{ one: 'inch', many: 'inches' }, ['inch', 'inches']],
 ]
 
 const BY_ALIAS = new Map<string, UnitForms>(

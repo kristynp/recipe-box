@@ -32,6 +32,8 @@ describe('readUnit', () => {
     ['pt', 'pint'],
     ['gal', 'gallon'],
     ['pkg', 'package'],
+    ['inch', 'inch'],
+    ['Inches', 'inch'],
   ])('reads %j as %j', (text, expected) => {
     expect(unit(text)?.unit).toBe(expected)
   })
@@ -41,6 +43,7 @@ describe('readUnit', () => {
     expect(unit('cups', one)?.unit).toBe('cup')
     expect(unit('cups', half)?.unit).toBe('cup')
     expect(unit('clove', oneAndHalf)?.unit).toBe('cloves')
+    expect(unit('inch', two)?.unit).toBe('inches')
     expect(unit('pinch', range)?.unit).toBe('pinches')
     expect(unit('bunches', null)?.unit).toBe('bunch')
   })
@@ -60,6 +63,8 @@ describe('readUnit', () => {
   it('returns null for words that are not units', () => {
     expect(unit('large eggs')).toBeNull()
     expect(unit('cupcakes')).toBeNull()
+    // "in" is an everyday word ("Stir in"), so it is not read as inches.
+    expect(unit('in')).toBeNull()
     expect(readUnit([], one)).toBeNull()
   })
 })

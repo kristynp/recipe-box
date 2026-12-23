@@ -117,6 +117,65 @@ describe('parseIngredientLine', () => {
     expect(parseIngredientLine(sentence)).toMatchObject({ name: sentence, readable: false })
   })
 
+  it('reads a size in inches as the amount and the unit', () => {
+    const ginger = { amount: '½', unit: 'inch', name: 'fresh ginger', note: 'grated' }
+    expect(read('1/2-inch fresh ginger, grated')).toEqual(ginger)
+    expect(read('1/2- inch fresh ginger, grated')).toEqual(ginger)
+    expect(read('½ inch fresh ginger, grated')).toEqual(ginger)
+    expect(read('1/2 inch piece of fresh ginger, grated')).toEqual(ginger)
+    expect(read('½-inch piece fresh ginger (about 5 g), grated')).toEqual({ ...ginger, note: 'about 5 g, grated' })
+    expect(read('1 1/2-inches fresh turmeric')).toMatchObject({ amount: '1½', unit: 'inches', name: 'fresh turmeric' })
+  })
+
+  it('keeps a size after the amount in the name: "1 4-inch rosemary sprig"', () => {
+    expect(read('1 4-inch rosemary sprig, bruised')).toEqual({
+      amount: '1',
+      unit: '',
+      name: '4-inch rosemary sprig',
+      note: 'bruised',
+    })
+    expect(read('2 1-inch strips orange peel')).toMatchObject({ amount: '2', unit: '', name: '1-inch strips orange peel' })
+  })
+
+  it('moves an alternative after "or sub", "or substitute", "or use" or "or" and an amount to the note', () => {
+    expect(read('2 rooibos tea bags or sub 2 tsp loose rooibos, to taste')).toEqual({
+      amount: '2',
+      unit: '',
+      name: 'rooibos tea bags',
+      note: 'or sub 2 tsp loose rooibos, to taste',
+    })
+    expect(read('1 cup oat milk or substitute almond milk')).toMatchObject({ name: 'oat milk', note: 'or substitute almond milk' })
+    expect(read('2 tbsp ghee or use butter')).toMatchObject({ name: 'ghee', note: 'or use butter' })
+    expect(read('1 cup milk or 1 1/2 cups water')).toMatchObject({ name: 'milk', note: 'or 1 1/2 cups water' })
+    expect(read('3 tbsp butter or 2 tbsp olive oil (Note 2)')).toMatchObject({
+      name: 'butter',
+      note: 'or 2 tbsp olive oil (Note 2)',
+    })
+  })
+
+  it('keeps "or" in a name when it joins two choices of one thing', () => {
+    expect(read('1 cup fresh or frozen peas')).toMatchObject({ name: 'fresh or frozen peas', note: '' })
+    expect(read('2 cups chicken or vegetable stock')).toMatchObject({ name: 'chicken or vegetable stock' })
+    expect(read('1 tbsp red or white wine vinegar')).toMatchObject({ name: 'red or white wine vinegar' })
+    expect(read('1 cup butter or margarine, softened')).toMatchObject({ name: 'butter or margarine', note: 'softened' })
+    expect(read('2 cups orange juice or more')).toMatchObject({ name: 'orange juice or more' })
+    expect(read('1 cup whole or 2% milk')).toMatchObject({ amount: '1', unit: 'cup', name: 'whole or 2% milk', note: '' })
+    expect(read('1 cup 1% or 2% milk')).toMatchObject({ amount: '1', unit: 'cup', name: '1% or 2% milk', note: '' })
+  })
+
+  it('keeps the note in the order it was written, parentheses included', () => {
+    expect(read('5 juniper berries, lightly crushed (I leave some whole)')).toEqual({
+      amount: '5',
+      unit: '',
+      name: 'juniper berries',
+      note: 'lightly crushed (I leave some whole)',
+    })
+    expect(read('1 tsp honey (raw), or maple syrup (See Note 3)')).toMatchObject({
+      name: 'honey',
+      note: 'raw, or maple syrup (See Note 3)',
+    })
+  })
+
   it('reads an empty line as unreadable', () => {
     expect(parseIngredientLine('  -  ').readable).toBe(false)
   })
