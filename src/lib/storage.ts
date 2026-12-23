@@ -8,6 +8,7 @@
 import { sanitizeAmount } from './amount'
 import { newId } from './id'
 import { sourceLink, type Ingredient, type Recipe, type Step } from './recipe'
+import { sanitizePhoto } from './recipePhoto'
 import {
   emptySyncState,
   markDeleted,
@@ -113,6 +114,9 @@ function sanitizeUpdatedAt(raw: unknown): string {
 export function sanitizeRecipe(raw: unknown): Recipe | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.trim() === '') return null
   const source = typeof raw.source === 'string' ? raw.source.trim() : null
+  // A bad photo is dropped, not the recipe. A recipe without one has no photo key at all,
+  // so its file (and sameRecipe) reads as it did before photos existed.
+  const photo = sanitizePhoto(raw.photo)
   return {
     id: raw.id,
     title: stringOr(raw.title, ''),
@@ -123,6 +127,7 @@ export function sanitizeRecipe(raw: unknown): Recipe | null {
     notes: stringOr(raw.notes, ''),
     ingredients: sanitizeIngredients(raw.ingredients),
     steps: sanitizeSteps(raw.steps),
+    ...(photo ? { photo } : {}),
     updatedAt: sanitizeUpdatedAt(raw.updatedAt),
   }
 }

@@ -4,6 +4,7 @@
 import { formatAmount, parseAmount } from './amount'
 import { newId } from './id'
 import { sourceLink, type Ingredient, type Recipe } from './recipe'
+import type { RecipePhoto } from './recipePhoto'
 import { canMark, normalizeName, renameMarks, unknownMarks } from './stepMarks'
 
 export type IngredientRow = { id: string; amount: string; unit: string; name: string; note: string }
@@ -18,6 +19,8 @@ export type RecipeForm = {
   notes: string
   ingredients: IngredientRow[]
   steps: StepRow[]
+  /** The chosen photo, saved with the recipe like any other field. */
+  photo: RecipePhoto | null
 }
 
 /** A recipe without its id or save time: the editor's result, given both when it is saved. */
@@ -70,6 +73,7 @@ export function emptyForm(): RecipeForm {
     notes: '',
     ingredients: [newIngredientRow([])],
     steps: [newStepRow([])],
+    photo: null,
   }
 }
 
@@ -89,6 +93,7 @@ export function recipeToForm(recipe: Recipe): RecipeForm {
       note: ingredient.note,
     })),
     steps: recipe.steps.map((step) => ({ id: step.id, text: step.text })),
+    photo: recipe.photo ?? null,
   }
 }
 
@@ -232,6 +237,7 @@ export function validateForm(form: RecipeForm): ValidationResult {
       steps: form.steps
         .map((step) => ({ id: step.id, text: step.text.trim() }))
         .filter((step) => step.text !== ''),
+      ...(form.photo ? { photo: form.photo } : {}),
     },
   }
 }

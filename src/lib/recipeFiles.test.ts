@@ -54,6 +54,26 @@ describe('recipeFileText / parseRecipeFile', () => {
     expect(parseRecipeFile(text, 'recipe-abc')).toEqual(RECIPE)
   })
 
+  it('carries a photo through the file, and reads files from before photos existed', () => {
+    const photo = {
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      title: 'Crème brûlée',
+      pageUrl: 'https://commons.wikimedia.org/wiki/File:Creme_brulee.jpg',
+      license: 'CC BY 4.0',
+      author: 'A. Cook',
+    }
+    const withPhoto = { ...RECIPE, photo }
+    expect(parseRecipeFile(recipeFileText(withPhoto), 'recipe-abc')).toEqual(withPhoto)
+    expect(recipeFileText(RECIPE)).not.toContain('"photo"')
+    const { photo: _photo, ...old } = JSON.parse(recipeFileText(withPhoto)) as Record<string, unknown>
+    expect(parseRecipeFile(JSON.stringify(old), 'recipe-abc')).toEqual(RECIPE)
+  })
+
+  it('drops a bad photo from a file but keeps the recipe', () => {
+    const text = JSON.stringify({ ...RECIPE, photo: { dataUrl: 'https://example.com/x.jpg' } })
+    expect(parseRecipeFile(text, 'recipe-abc')).toEqual(RECIPE)
+  })
+
   it('takes the id from the file name, not the file', () => {
     expect(parseRecipeFile(recipeFileText(RECIPE), 'recipe-other')?.id).toBe('recipe-other')
   })
@@ -76,5 +96,18 @@ describe('sameRecipe', () => {
   it('notices any other difference', () => {
     expect(sameRecipe(RECIPE, { ...RECIPE, title: 'Other' })).toBe(false)
     expect(sameRecipe(RECIPE, { ...RECIPE, steps: [] })).toBe(false)
+  })
+
+  it('notices a photo added, changed or removed', () => {
+    const photo = {
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      title: 'A',
+      pageUrl: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+      license: 'CC0',
+      author: '',
+    }
+    expect(sameRecipe(RECIPE, { ...RECIPE, photo })).toBe(false)
+    expect(sameRecipe({ ...RECIPE, photo }, { ...RECIPE, photo: { ...photo, dataUrl: 'data:image/jpeg;base64,/9j/4BBQ' } })).toBe(false)
+    expect(sameRecipe({ ...RECIPE, photo }, { ...RECIPE, photo: { ...photo } })).toBe(true)
   })
 })

@@ -82,7 +82,8 @@ describe('defaultState', () => {
 describe('saveState / loadState', () => {
   it('round trips recipes', () => {
     const storage = new MemoryStorage()
-    const state = { recipes: [RECIPE, SAMPLE_RECIPE] }
+    const { photo: _photo, ...sample } = SAMPLE_RECIPE
+    const state = { recipes: [RECIPE, sample] }
     expect(saveState(state, storage)).toBe(true)
     expect(loadState(storage)).toEqual(state)
   })
@@ -174,6 +175,33 @@ describe('sanitizeRecipe', () => {
       { id: 'a', amount: { num: 1, den: 2 }, unit: 'cup', name: 'milk', note: 'cold' },
       { id: 'b', amount: null, unit: '', name: 'oats', note: '' },
     ])
+  })
+
+  it('keeps a valid photo, and drops a bad one without dropping the recipe', () => {
+    const photo = {
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      title: 'Toast',
+      pageUrl: 'https://commons.wikimedia.org/wiki/File:Toast.jpg',
+      license: 'CC0',
+      author: '',
+    }
+    expect(sanitizeRecipe({ ...RECIPE, photo })).toEqual({ ...RECIPE, photo })
+    const hotLinked = sanitizeRecipe({ ...RECIPE, photo: { ...photo, dataUrl: 'https://upload.wikimedia.org/toast.jpg' } })
+    expect(hotLinked).toEqual(RECIPE)
+    expect(hotLinked).not.toHaveProperty('photo')
+    expect(sanitizeRecipe({ ...RECIPE, photo: { ...photo, license: 'CC BY-SA 4.0' } })).toEqual(RECIPE)
+    expect(sanitizeRecipe({ ...RECIPE, photo: 'toast.jpg' })).toEqual(RECIPE)
+  })
+
+  it('keeps a recipe with no photo free of a photo key', () => {
+    expect(sanitizeRecipe(RECIPE)).not.toHaveProperty('photo')
+    expect(sanitizeRecipe({ ...RECIPE, photo: null })).not.toHaveProperty('photo')
+  })
+
+  it("drops the sample's bundled photo URL, which only the built-in sample may use", () => {
+    expect(SAMPLE_RECIPE.photo?.dataUrl).toMatch(/sample-photo.*\.jpg$/)
+    const { photo: _photo, ...rest } = SAMPLE_RECIPE
+    expect(sanitizeRecipe(SAMPLE_RECIPE)).toEqual(rest)
   })
 
   it('gives missing or repeated ingredient and step ids a fresh one', () => {

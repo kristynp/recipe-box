@@ -1,6 +1,7 @@
 // The sample recipe, shown when the user has no recipes of their own. Written for this app
 // (the app is public and holds no one else's recipes; see CLAUDE.md).
 
+import samplePhotoUrl from '../assets/sample-photo.jpg'
 import type { Fraction } from './amount'
 import type { Recipe } from './recipe'
 
@@ -54,5 +55,16 @@ export const SAMPLE_RECIPE: Recipe = {
       text: 'Drizzle with the last {olive oil: 1/2 tbsp} and serve hot.',
     },
   ],
+  // A CC0 photo from Wikimedia Commons (source and license in src/assets/CREDITS.md). Its
+  // "dataUrl" is the bundled file's URL, not a data URL, so it stays out of the JavaScript;
+  // the sample is built in, never read from stored data, so it isn't sanitized. A copy of
+  // the sample turns it into a data URL first (inlinePhoto in src/photoImage.ts).
+  photo: {
+    dataUrl: samplePhotoUrl,
+    title: 'Nivik (Chickpea with Spinach)',
+    pageUrl: 'https://commons.wikimedia.org/wiki/File:Nivik_(Chickpea_with_Spinach).JPG',
+    license: 'CC0',
+    author: 'Miansari66',
+  },
   updatedAt: '1970-01-01T00:00:00.000Z',
 }

@@ -381,6 +381,7 @@ export function parseRecipe(pasted: string): ParseResult {
       notes: [notes.join('\n'), notesText].filter(Boolean).join('\n\n'),
       ingredients: ingredients.length > 0 ? ingredients : [newIngredientRow([])],
       steps: steps.length > 0 ? steps : [newStepRow([])],
+      photo: null,
     },
     checks,
   }

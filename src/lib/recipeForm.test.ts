@@ -39,6 +39,7 @@ const FORM: RecipeForm = {
     { id: 's1', text: ' Whisk {flour}, {sugar: 1 tbsp} and {salt}. ' },
     { id: 's2', text: 'Cook.' },
   ],
+  photo: null,
 }
 
 /** The errors from validating the form, as [field, message] pairs. */
@@ -267,6 +268,32 @@ describe('recipeToForm', () => {
     expect(form.source).toBe('')
     const { id: _id, updatedAt: _updatedAt, ...draft } = recipe
     expect(validateForm(form)).toEqual({ ok: true, recipe: draft })
+  })
+})
+
+describe('the photo', () => {
+  const photo = {
+    dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+    title: 'Pancakes',
+    pageUrl: 'https://commons.wikimedia.org/wiki/File:Pancakes.jpg',
+    license: 'Public domain',
+    author: '',
+  }
+
+  it('is saved with the recipe when there is one, and left out when there is none', () => {
+    const withPhoto = validateForm({ ...FORM, photo })
+    expect(withPhoto.ok && withPhoto.recipe.photo).toEqual(photo)
+    const without = validateForm(FORM)
+    expect(without.ok && without.recipe).not.toHaveProperty('photo')
+  })
+
+  it('comes from the recipe, counts as a change, and starts empty', () => {
+    expect(recipeToForm({ ...SAMPLE_RECIPE, photo }).photo).toEqual(photo)
+    const { photo: _photo, ...noPhoto } = SAMPLE_RECIPE
+    expect(recipeToForm(noPhoto).photo).toBeNull()
+    expect(emptyForm().photo).toBeNull()
+    const form = recipeToForm(SAMPLE_RECIPE)
+    expect(hasChanges(form, { ...form, photo: null })).toBe(true)
   })
 })
 
