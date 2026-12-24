@@ -538,27 +538,8 @@ a {
   color: var(--text);
 }
 
-.step-tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem;
+.step-actions {
   margin-top: 0.5rem;
-}
-
-.insert {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.9375rem;
-}
-
-.editor .insert select {
-  width: auto;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 0.125rem 0.375rem;
 }
 
 .confirm {

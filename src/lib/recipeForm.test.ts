@@ -6,7 +6,6 @@ import {
   hasChanges,
   ingredientField,
   ingredientLabel,
-  markableNames,
   newIngredientRow,
   newStepRow,
   parseTags,
@@ -340,7 +339,7 @@ describe('parseTags', () => {
   })
 })
 
-describe('formIngredients and markableNames', () => {
+describe('formIngredients', () => {
   const form: RecipeForm = {
     ...FORM,
     ingredients: [
@@ -358,13 +357,6 @@ describe('formIngredients and markableNames', () => {
       ['c', 'Flour', null],
       ['d', 'salt: kosher', null],
       ['e', 'egg', { num: 1, den: 1 }],
-    ])
-  })
-
-  it('markableNames offers each name once, leaving out names a mark cannot hold', () => {
-    expect(markableNames(form)).toEqual([
-      { id: 'a', name: 'flour' },
-      { id: 'e', name: 'egg' },
     ])
   })
 })

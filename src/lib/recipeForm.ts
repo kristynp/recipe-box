@@ -131,19 +131,6 @@ export function formIngredients(form: RecipeForm): Ingredient[] {
   return form.ingredients.filter((row) => row.name.trim() !== '').map(toIngredient)
 }
 
-/** Names the insert-ingredient picker offers: rows a mark can name, without repeats. */
-export function markableNames(form: RecipeForm): { id: string; name: string }[] {
-  const seen = new Set<string>()
-  const names: { id: string; name: string }[] = []
-  for (const row of form.ingredients) {
-    const key = normalizeName(row.name)
-    if (!canMark(row.name) || seen.has(key)) continue
-    seen.add(key)
-    names.push({ id: row.id, name: row.name.trim() })
-  }
-  return names
-}
-
 function listText(items: string[]): string {
   if (items.length <= 1) return items.join('')
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`

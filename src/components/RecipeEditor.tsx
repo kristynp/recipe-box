@@ -8,7 +8,6 @@ import {
   hasChanges,
   ingredientField,
   ingredientLabel,
-  markableNames,
   newIngredientRow,
   newStepRow,
   recipeToForm,
@@ -20,7 +19,6 @@ import {
   type RenameStart,
 } from '../lib/recipeForm'
 import { pasteIngredients, pasteSteps, type PasteIntoResult } from '../lib/pasteInto'
-import { insertMark } from '../lib/stepMarks'
 import { textareaRows } from '../lib/textareaRows'
 import { ConfirmPanel } from './ConfirmPanel'
 import { ErrorSummary } from './ErrorSummary'
@@ -83,9 +81,6 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
   // The ingredient name being edited, and the steps when its field got focus (see
   // renameIngredient), so marks follow the name as it is typed.
   const renameStart = useRef<(RenameStart & { rowId: string }) | null>(null)
-  // Each step's selection when its textarea last lost focus, with the text it was in, for
-  // inserting marks there. Ignored once the text has changed (say, by a rename).
-  const selections = useRef(new Map<string, { start: number; end: number; text: string }>())
 
   const result = validateForm(form)
   // Errors show only once the user has tried to save, then update as fields are fixed.
@@ -196,16 +191,6 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
   function changeStep(index: number, text: string) {
     const step = form.steps[index]
     setForm((f) => ({ ...f, steps: replaceItem(f.steps, index, { ...step, text }) }))
-  }
-
-  function insertIngredient(index: number, name: string) {
-    const step = form.steps[index]
-    const saved = selections.current.get(step.id)
-    const end = step.text.length
-    const selection = saved?.text === step.text ? saved : { start: end, end }
-    const { text, caret } = insertMark(step.text, selection.start, selection.end, name)
-    setForm((f) => ({ ...f, steps: replaceItem(f.steps, index, { ...step, text }) }))
-    focusAfterRender(controlId(stepField(index)), caret)
   }
 
   function moveStep(index: number, offset: number) {
@@ -331,14 +316,8 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
           <StepRows
             steps={form.steps}
             ingredients={ingredients}
-            names={markableNames(form)}
             controlId={controlId}
             onChange={changeStep}
-            onSelection={(index, start, end) => {
-              const step = form.steps[index]
-              selections.current.set(step.id, { start, end, text: step.text })
-            }}
-            onInsert={insertIngredient}
             onMove={moveStep}
             onRemove={removeStep}
           />

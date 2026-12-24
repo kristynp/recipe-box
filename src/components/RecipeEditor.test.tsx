@@ -261,67 +261,21 @@ describe('editing a recipe', () => {
   })
 })
 
-describe('the insert-ingredient picker', () => {
-  it('inserts the mark at the caret and returns focus there, after the mark', async () => {
-    const user = userEvent.setup()
-    openAt('#/new')
-    await user.type(field('Name, ingredient 1'), 'flour')
-    await user.click(button('Add ingredient'))
-    await user.type(field('Name, ingredient 2'), 'sugar')
-    const step = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Step 1' })
-    await user.type(step, 'Sift  well.')
-    step.setSelectionRange(5, 5)
-
-    const picker = screen.getByRole('combobox', { name: 'Insert ingredient into step 1' })
-    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['flour', 'sugar'])
-    await user.selectOptions(picker, 'sugar')
-    await user.click(button('Insert into step 1'))
-
-    expect(step).toHaveValue('Sift {sugar} well.')
-    expect(step).toHaveFocus()
-    expect([step.selectionStart, step.selectionEnd]).toEqual([12, 12])
-    // The preview shows the amount-and-name text, in bold.
-    expect(screen.getByText('sugar', { selector: 'strong' })).toBeInTheDocument()
-  })
-
-  it('adds the mark at the end of a step that was never focused', async () => {
-    const user = userEvent.setup()
-    storeRecipes(TOAST)
-    openAt('#/recipe/toast/edit')
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Insert ingredient into step 3' }), 'butter')
-    await user.click(button('Insert into step 3'))
-    expect(field('Step 3')).toHaveValue('Sprinkle with {salt}.{butter}')
-    expect(field('Step 3')).toHaveFocus()
-  })
-
-  it('adds at the end, not at a stale caret, once a rename has changed the step', async () => {
-    const user = userEvent.setup()
-    storeRecipes(TOAST)
-    openAt('#/recipe/toast/edit')
-    const step = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Step 1' })
-    await user.click(step)
-    step.setSelectionRange(0, 0)
-    const name = field('Name, ingredient 1')
-    await user.clear(name)
-    await user.type(name, 'rye')
-    expect(step).toHaveValue('Toast {rye}.')
-
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Insert ingredient into step 1' }), 'butter')
-    await user.click(button('Insert into step 1'))
-    expect(step).toHaveValue('Toast {rye}.{butter}')
-    expect([step.selectionStart, step.selectionEnd]).toEqual([20, 20])
-  })
-
-  it('is hidden until an ingredient has a name', async () => {
-    const user = userEvent.setup()
-    openAt('#/new')
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    await user.type(field('Name, ingredient 1'), 'oats')
-    expect(screen.getByRole('combobox', { name: 'Insert ingredient into step 1' })).toBeInTheDocument()
-  })
-})
-
 describe('the step preview', () => {
+  it('shows a typed mark as the amount and name, in bold', async () => {
+    const user = userEvent.setup()
+    openAt('#/new')
+    await user.type(field('Amount, ingredient 1'), '1')
+    await user.type(field('Unit, ingredient 1'), 'cup')
+    await user.type(field('Name, ingredient 1'), 'sugar')
+    await user.type(field('Step 1'), literal('Sift {sugar} well.'))
+    expect(field('Step 1')).toHaveValue('Sift {sugar} well.')
+    expect(screen.getByText(/Sift/, { selector: '.step-preview' })).toHaveTextContent(
+      'Preview: Sift 1 cup sugar well.',
+    )
+    expect(screen.getByText('1 cup sugar', { selector: 'strong' })).toBeInTheDocument()
+  })
+
   it('shows a counted partial amount without repeating the name', async () => {
     const user = userEvent.setup()
     openAt('#/new')

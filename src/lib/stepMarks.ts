@@ -209,21 +209,3 @@ export function renameMarks(text: string, from: string, to: string): string {
   }
   return result + text.slice(copied)
 }
-
-/**
- * Inserts the mark `{name}` in place of the selection from `start` to `end` (the same
- * number for a plain caret). Returns the new text and the caret position just after the
- * mark. Positions outside the text are clamped to it.
- */
-export function insertMark(
-  text: string,
-  start: number,
-  end: number,
-  name: string,
-): { text: string; caret: number } {
-  const clamp = (n: number) => Math.min(Math.max(n, 0), text.length)
-  const from = clamp(Math.min(start, end))
-  const to = clamp(Math.max(start, end))
-  const mark = `{${name.trim()}}`
-  return { text: text.slice(0, from) + mark + text.slice(to), caret: from + mark.length }
-}

@@ -1,29 +1,19 @@
 import { useEffect, useRef } from 'react'
 
-type Target = { id: string; caret?: number }
-
 /**
- * Returns focusAfterRender(id, caret?): after the next render, focus the element with that
- * id (and, for a text field, put the caret at `caret`). Call it in the same handler as the
- * state change that causes the render, such as moving a row or opening a confirm.
+ * Returns focusAfterRender(id): after the next render, focus the element with that id. Call
+ * it in the same handler as the state change that causes the render, such as moving a row
+ * or opening a confirm.
  */
-export function useFocusAfterRender(): (id: string, caret?: number) => void {
-  const target = useRef<Target | null>(null)
+export function useFocusAfterRender(): (id: string) => void {
+  const target = useRef<string | null>(null)
   useEffect(() => {
-    const pending = target.current
-    if (!pending) return
+    const id = target.current
+    if (!id) return
     target.current = null
-    const element = document.getElementById(pending.id)
-    if (!element) return
-    element.focus()
-    if (
-      pending.caret !== undefined &&
-      (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement)
-    ) {
-      element.setSelectionRange(pending.caret, pending.caret)
-    }
+    document.getElementById(id)?.focus()
   })
-  return (id, caret) => {
-    target.current = { id, caret }
+  return (id) => {
+    target.current = id
   }
 }

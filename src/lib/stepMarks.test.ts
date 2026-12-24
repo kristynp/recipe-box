@@ -4,7 +4,6 @@ import { SAMPLE_RECIPE } from './sampleRecipe'
 import {
   canMark,
   findIngredient,
-  insertMark,
   namesIngredient,
   parseMeasure,
   parseStep,
@@ -285,37 +284,6 @@ describe('renameMarks', () => {
   it('handles text with no marks and empty text', () => {
     expect(renameMarks('Stir well.', 'salt', 'pepper')).toBe('Stir well.')
     expect(renameMarks('', 'salt', 'pepper')).toBe('')
-  })
-})
-
-describe('insertMark', () => {
-  it('inserts at the caret and puts the caret after the mark', () => {
-    expect(insertMark('Whisk  well', 6, 6, 'flour')).toEqual({ text: 'Whisk {flour} well', caret: 13 })
-  })
-
-  it('inserts at the start and the end', () => {
-    expect(insertMark('Stir', 0, 0, 'salt')).toEqual({ text: '{salt}Stir', caret: 6 })
-    expect(insertMark('Add ', 4, 4, 'salt')).toEqual({ text: 'Add {salt}', caret: 10 })
-    expect(insertMark('', 0, 0, 'salt')).toEqual({ text: '{salt}', caret: 6 })
-  })
-
-  it('replaces a selection, in either direction', () => {
-    expect(insertMark('Add the salt now', 4, 12, 'salt')).toEqual({ text: 'Add {salt} now', caret: 10 })
-    expect(insertMark('Add the salt now', 12, 4, 'salt')).toEqual({ text: 'Add {salt} now', caret: 10 })
-  })
-
-  it('clamps positions outside the text', () => {
-    expect(insertMark('Add', 99, 99, 'salt')).toEqual({ text: 'Add{salt}', caret: 9 })
-    expect(insertMark('Add', -3, -1, 'salt')).toEqual({ text: '{salt}Add', caret: 6 })
-  })
-
-  it('trims the name', () => {
-    expect(insertMark('', 0, 0, ' olive oil ').text).toBe('{olive oil}')
-  })
-
-  it('makes a mark that matches the ingredient', () => {
-    const { text } = insertMark('Sift  well.', 5, 5, 'Flour')
-    expect(rendered(text)).toBe('Sift [2 cups flour] well.')
   })
 })
 
