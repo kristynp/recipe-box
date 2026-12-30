@@ -193,14 +193,6 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
     setForm((f) => ({ ...f, steps: replaceItem(f.steps, index, { ...step, text }) }))
   }
 
-  function moveStep(index: number, offset: number) {
-    const to = index + offset
-    if (to < 0 || to >= form.steps.length) return
-    setForm((f) => ({ ...f, steps: moveItem(f.steps, index, offset) }))
-    focusAfterRender(controlId(`step-${to}-${offset < 0 ? 'up' : 'down'}`))
-    announce(`Moved step ${index + 1} to place ${to + 1} of ${form.steps.length}.`)
-  }
-
   function removeStep(index: number) {
     const left = form.steps.length - 1
     setForm((f) => ({ ...f, steps: removeItem(f.steps, index) }))
@@ -318,7 +310,6 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
             ingredients={ingredients}
             controlId={controlId}
             onChange={changeStep}
-            onMove={moveStep}
             onRemove={removeStep}
           />
           <div className="section-tools">

@@ -427,21 +427,6 @@ describe('reordering and removing rows', () => {
     expect(again.closest('[role="status"]')).not.toBeNull()
   })
 
-  it('moves a step, keeping focus on the moved control', async () => {
-    const user = userEvent.setup()
-    storeRecipes(TOAST)
-    openAt('#/recipe/toast/edit')
-    await user.click(button('Move step 3 up'))
-    expect(button('Move step 2 up')).toHaveFocus()
-    expect(field('Step 2')).toHaveValue('Sprinkle with {salt}.')
-    expect(field('Step 3')).toHaveValue('Spread {Butter: 1/2 tbsp} on each slice of {bread}.')
-    expect(screen.getByText('Moved step 3 to place 2 of 3.')).toBeInTheDocument()
-
-    await user.click(button('Save recipe'))
-    await screen.findByRole('heading', { level: 2, name: 'Buttered Toast' })
-    expect(loadState().recipes[0].steps.map((s) => s.id)).toEqual(['s1', 's3', 's2'])
-  })
-
   it('removes an ingredient and moves focus to the row that took its place', async () => {
     const user = userEvent.setup()
     storeRecipes(TOAST)
@@ -468,6 +453,7 @@ describe('reordering and removing rows', () => {
     await user.click(button('Remove step 1'))
     expect(field('Step 1')).toHaveValue('Spread {Butter: 1/2 tbsp} on each slice of {bread}.')
     expect(field('Step 1')).toHaveFocus()
+    expect(screen.getByText('Removed step 1.').closest('[role="status"]')).not.toBeNull()
     await user.click(button('Remove step 2'))
     expect(field('Step 1')).toHaveFocus()
     await user.click(button('Remove step 1'))
@@ -524,7 +510,7 @@ describe('cancel', () => {
     const user = userEvent.setup()
     storeRecipes(TOAST)
     openAt('#/recipe/toast/edit')
-    await user.click(button('Move step 1 down'))
+    await user.click(button('Move bread down'))
     await user.click(button('Cancel'))
     expect(screen.getByText('Discard your changes?')).toBeInTheDocument()
   })
@@ -588,5 +574,8 @@ describe('accessibility', () => {
     expect(field('Tags')).toHaveAccessibleDescription('Separate tags with commas.')
     expect(button('Remove salt')).toHaveTextContent('Remove')
     expect(button('Move salt up')).toHaveTextContent('Up')
+    // Steps have only Remove: the order is fixed by editing the step text.
+    expect(button('Remove step 1')).toHaveTextContent('Remove')
+    expect(screen.queryByRole('button', { name: /^Move step/ })).not.toBeInTheDocument()
   })
 })
