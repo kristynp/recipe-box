@@ -74,21 +74,21 @@ export function IngredientRows({ rows, controlId, errorFor, onChange, onNameFocu
                   type="button"
                   id={controlId(`ingredient-${i}-up`)}
                   className="small-button"
-                  aria-label={`Move ${label} up`}
+                  aria-label={`Move up: ${label}`}
                   aria-disabled={i === 0}
                   onClick={() => onMove(i, -1)}
                 >
-                  Up
+                  Move up
                 </button>
                 <button
                   type="button"
                   id={controlId(`ingredient-${i}-down`)}
                   className="small-button"
-                  aria-label={`Move ${label} down`}
+                  aria-label={`Move down: ${label}`}
                   aria-disabled={i === rows.length - 1}
                   onClick={() => onMove(i, 1)}
                 >
-                  Down
+                  Move down
                 </button>
                 <button
                   type="button"
