@@ -23,6 +23,18 @@ describe('dropChrome', () => {
     'Scale',
     'Scale 1x 2x 3x',
     'Scale1x2x3x',
+    'Add to Grocery List',
+    'Add All Ingredients to Shopping List',
+    'Add to shopping list (opens in a new window)',
+    'Shop on Instacart',
+    'Get Ingredients on Instacart',
+    'Ingredient Substitution Guide',
+    'Nutritional Information',
+    'Nutrition Info',
+    'Save',
+    'Give',
+    'Advertisement',
+    'SKIP ADVERTISEMENT',
   ])('drops %j', (line) => {
     expect(dropChrome([line.trim()])).toEqual([])
   })
@@ -35,6 +47,12 @@ describe('dropChrome', () => {
     '1 cup milk',
     'Metric cups are slightly larger.',
     'Salt',
+    'Add to the pot and stir.',
+    'Shop for ripe tomatoes the day before.',
+    'Nutritional yeast',
+    'Save the pasta water.',
+    'Give it a good stir.',
+    'Ingredient substitutions: honey works in place of sugar.',
   ])('keeps %j', (line) => {
     expect(dropChrome([line])).toEqual([line])
   })

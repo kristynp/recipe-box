@@ -15,6 +15,10 @@ const CHROME = new Set([
   'rate',
   'rate this recipe',
   'save recipe',
+  'save',
+  'give',
+  'advertisement',
+  'skip advertisement',
   'jump to recipe',
   'jump to video',
   'watch the video',
@@ -24,9 +28,20 @@ const CHROME = new Set([
   'us customary',
   'metric',
   'us customary metric',
+  // Links that sites put under the ingredient list.
+  'ingredient substitution guide',
+  'ingredient substitutions',
+  'substitution guide',
+  'nutritional information',
+  'nutrition information',
+  'nutritional info',
+  'nutrition info',
 ])
 /** Prompts that start a line, often followed by a call to post a photo. */
 const CHROME_START = /^(?:did you make this recipe|tried this recipe)\b/i
+/** Shopping links: "Add to Grocery List", "Add all ingredients to shopping list", "Shop on Instacart". */
+const SHOPPING_LINK =
+  /^(?:add (?:all )?(?:(?:the )?ingredients )?to (?:your |my )?(?:grocery|shopping) list|(?:shop|buy|order|get) (?:(?:the |these |all )?(?:ingredients|recipe) )?(?:on|with|at|from|via) instacart)\b/
 /** Scale toggles: "1x", "2x", "½x", or "Scale 1x 2x 3x" on one line. */
 const SCALE_TOGGLES = new RegExp(`^(?:scale\\s*)?(?:[\\d${FRACTION_GLYPHS}]+(?:/\\d+)?\\s*[x×]\\s*)+$`, 'i')
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
@@ -37,7 +52,7 @@ function isChrome(line: string): boolean {
   if (line.length > MAX_CHROME_LENGTH) return false
   const text = stripEnds(stripListMark(line), '#*_ ', '#*_.!:? ')
   const words = text.toLowerCase().replace(/\s*[-–|/]\s*/g, ' ')
-  return CHROME.has(words) || CHROME_START.test(text) || SCALE_TOGGLES.test(text)
+  return CHROME.has(words) || CHROME_START.test(text) || SHOPPING_LINK.test(words) || SCALE_TOGGLES.test(text)
 }
 
 /**

@@ -37,6 +37,38 @@ Directions
 Notes
 Leftover filling keeps for 3 days.`
 
+describe('parseRecipe with site links and ads around the recipe', () => {
+  const WITH_LINKS = `Lemony White Beans
+Save
+Give
+Serves 2
+
+Advertisement
+SKIP ADVERTISEMENT
+Ingredients
+- 1 can white beans, drained
+- 1 lemon
+- 2 tbsp olive oil
+Add to Grocery List
+Shop on Instacart
+Ingredient Substitution Guide
+Nutritional Information
+
+Directions
+1. Warm the beans in the olive oil.
+Advertisement
+2. Squeeze the lemon over the top.`
+
+  it('leaves the links and ads out of the ingredients, steps, notes and checks', () => {
+    const { form, checks } = parsed(WITH_LINKS)
+    expect(form.title).toBe('Lemony White Beans')
+    expect(ingredients(form).map((i) => i.name)).toEqual(['white beans', 'lemon', 'olive oil'])
+    expect(steps(form)).toEqual(['Warm the {white beans} in the {olive oil}.', 'Squeeze the lemon over the top.'])
+    expect(form.notes).toBe('')
+    expect(checks.join(' ')).not.toMatch(/grocery|instacart|substitution|nutrition|advertisement|save|give/i)
+  })
+})
+
 describe('parseRecipe with section headings', () => {
   const { form, checks } = parsed(WITH_HEADINGS)
 
