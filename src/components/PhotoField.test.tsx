@@ -20,6 +20,8 @@ const DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
 const TOAST: Recipe = {
   id: 'toast',
   title: 'Easy Buttered Toast',
+  status: 'tried',
+  course: 'meal',
   servings: 1,
   source: null,
   tags: [],

@@ -58,6 +58,8 @@ function storageWith(value: unknown): MemoryStorage {
 const RECIPE: Recipe = {
   id: 'r1',
   title: 'Toast',
+  status: 'tried',
+  course: 'meal',
   servings: 2,
   source: 'https://example.com/toast',
   tags: ['breakfast'],
@@ -138,6 +140,8 @@ describe('sanitizeRecipe', () => {
     expect(sanitizeRecipe({ id: 'x', title: 7, servings: -1, tags: 'a', notes: null })).toEqual({
       id: 'x',
       title: '',
+      status: 'tried',
+      course: 'meal',
       servings: null,
       source: null,
       tags: [],
@@ -146,6 +150,31 @@ describe('sanitizeRecipe', () => {
       steps: [],
       updatedAt: UNKNOWN_UPDATED_AT,
     })
+  })
+
+  it('keeps a valid section and course', () => {
+    expect(sanitizeRecipe({ id: 'x', status: 'idea', course: 'dessert' })).toMatchObject({
+      status: 'idea',
+      course: 'dessert',
+    })
+    expect(sanitizeRecipe({ id: 'x', status: 'tried', course: 'beverage' })).toMatchObject({
+      status: 'tried',
+      course: 'beverage',
+    })
+  })
+
+  it('reads a recipe saved before sections existed as a tried meal', () => {
+    const { status: _status, course: _course, ...old } = RECIPE
+    expect(sanitizeRecipe(old)).toEqual(RECIPE)
+    expect(loadState(storageWith({ recipes: [old] }))).toEqual({ recipes: [RECIPE] })
+  })
+
+  it.each([null, 7, '', 'Idea', 'ideas', 'done', ['idea']])('reads status %j as tried', (status) => {
+    expect(sanitizeRecipe({ id: 'x', status })?.status).toBe('tried')
+  })
+
+  it.each([null, 7, '', 'Meal', 'drink', 'snack', ['dessert']])('reads course %j as meal', (course) => {
+    expect(sanitizeRecipe({ id: 'x', course })?.course).toBe('meal')
   })
 
   it.each([0, -2, Number.NaN, '4', null])('drops servings %j', (servings) => {

@@ -9,6 +9,7 @@ import { sanitizeAmount } from './amount'
 import { newId } from './id'
 import { sourceLink, type Ingredient, type Recipe, type Step } from './recipe'
 import { sanitizePhoto } from './recipePhoto'
+import { isCourse, isStatus } from './sections'
 import {
   emptySyncState,
   markDeleted,
@@ -120,6 +121,9 @@ export function sanitizeRecipe(raw: unknown): Recipe | null {
   return {
     id: raw.id,
     title: stringOr(raw.title, ''),
+    // Recipes saved before sections existed (or with a bad value) are tried meals.
+    status: isStatus(raw.status) ? raw.status : 'tried',
+    course: isCourse(raw.course) ? raw.course : 'meal',
     servings: sanitizeServings(raw.servings),
     // Only http(s) links are kept, so a stored "javascript:" link can never be rendered.
     source: source && sourceLink(source) ? source : null,

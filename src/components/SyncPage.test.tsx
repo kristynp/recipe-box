@@ -23,6 +23,8 @@ import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
 const TOAST: Recipe = {
   id: 'toast',
   title: 'Buttered Toast',
+  status: 'tried',
+  course: 'meal',
   servings: 1,
   source: null,
   tags: [],
@@ -488,6 +490,8 @@ describe('editing while a sync brings in another version', () => {
     const recipes = loadState().recipes
     expect(recipes.find((r) => r.id === 'toast')).toEqual(PHONE)
     expect(recipes.map((r) => r.title)).toEqual(['Toast from the phone', 'Toast, edited here (copy from other device)'])
+    // The copy stays in the section the recipe is in.
+    expect(recipes[1]).toMatchObject({ status: 'tried', course: 'meal' })
     const notice = screen.getByText(/was changed on your other device while you were editing, so both versions are kept/)
     expect(notice).toBeVisible()
     expect(notice).not.toHaveClass('visually-hidden')

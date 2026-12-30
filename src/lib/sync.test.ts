@@ -25,6 +25,8 @@ function recipe(id: string, title = id, updatedAt = EARLIER): Recipe {
   return {
     id,
     title,
+    status: 'tried',
+    course: 'meal',
     servings: 2,
     source: null,
     tags: [],
@@ -201,6 +203,25 @@ describe('runSync', () => {
     const out = await sync({ recipes: [], state: state() })
     expect(out.recipes).toEqual([b])
     expect(out.state.bases.get('b')).toBe(fake.sha('b'))
+  })
+
+  it('pushes a recipe moved to another section here', async () => {
+    const { fake, sync } = setup()
+    const idea = { ...recipe('a'), status: 'idea' as const }
+    const sha = fake.setRecipe(idea)
+    const moved = { ...idea, status: 'tried' as const, updatedAt: LATER }
+    await sync({ recipes: [moved], state: state({ bases: [['a', sha]], dirty: ['a'] }) })
+    expect(fake.recipe('a')).toEqual(moved)
+    expect(fake.writes()).toEqual(['PUT recipes/a.json'])
+  })
+
+  it('pulls a file from before sections existed as a tried meal, without sending it back', async () => {
+    const { fake, sync } = setup()
+    const { status: _status, course: _course, ...old } = recipe('b')
+    fake.setFile(recipePath('b'), `${JSON.stringify({ version: 1, ...old }, null, 2)}\n`)
+    const out = await sync({ recipes: [], state: state() })
+    expect(out.recipes).toEqual([recipe('b')])
+    expect(fake.writes()).toEqual([])
   })
 
   it('leaves a repo file it cannot read alone, on both sides', async () => {

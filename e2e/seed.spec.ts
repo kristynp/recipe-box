@@ -10,6 +10,10 @@ test('the app keeps every part of the seeded recipes, and lists each one', async
   expect(sanitizeState({ recipes: SEEDED_RECIPES })).toEqual({ recipes: SEEDED_RECIPES })
   expect(sanitizeState({ recipes: PHOTO_RECIPES })).toEqual({ recipes: PHOTO_RECIPES })
 
+  // Each in its own tab: Tried and true first (the default), then Ideas.
   await openApp(page, { hash: '#/', width: 1280, recipes: SEEDED_RECIPES })
-  await expect(page.locator('ul.recipe-list a')).toHaveText(SEEDED_RECIPES.map((r) => r.title))
+  const titles = (status: string) => SEEDED_RECIPES.filter((r) => r.status === status).map((r) => r.title)
+  await expect(page.locator('ul.recipe-list a')).toHaveText(titles('tried'))
+  await page.getByRole('link', { name: /^Ideas/ }).click()
+  await expect(page.locator('ul.recipe-list a')).toHaveText(titles('idea'))
 })

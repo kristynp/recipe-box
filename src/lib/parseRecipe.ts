@@ -423,6 +423,7 @@ export function parseRecipe(pasted: string): ParseResult {
     ok: true,
     form: {
       title,
+      course: 'meal',
       servings,
       source,
       tags: '',

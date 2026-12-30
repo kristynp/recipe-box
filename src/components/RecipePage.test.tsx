@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { useState } from 'react'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Recipe } from '../lib/recipe'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Recipe, RecipeStatus } from '../lib/recipe'
 import type { Scale } from '../lib/scale'
 import { SAMPLE_RECIPE } from '../lib/sampleRecipe'
 import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
@@ -15,6 +16,8 @@ afterEach(cleanup)
 const RECIPE: Recipe = {
   id: 'r 1',
   title: 'Pancakes',
+  status: 'tried',
+  course: 'meal',
   servings: 4,
   source: 'https://www.example.com/pancakes',
   tags: ['breakfast', 'sweet'],
@@ -297,5 +300,77 @@ describe('RecipePage photo credit', () => {
   it('shows no credit for the sample, whose photo is CC0', () => {
     renderPage(SAMPLE_RECIPE, true)
     expect(screen.queryByText(/Photo:/)).not.toBeInTheDocument()
+  })
+})
+
+describe('RecipePage sections', () => {
+  /** A page whose onMove changes the recipe's status, as the app does after saving it. */
+  function MovablePage({ start, saves = true }: { start: Recipe; saves?: boolean }) {
+    const [recipe, setRecipe] = useState(start)
+    return (
+      <main>
+        <RecipePage
+          recipe={recipe}
+          isSample={false}
+          onMove={(status: RecipeStatus) => {
+            if (!saves) return false
+            setRecipe((r) => ({ ...r, status }))
+            return true
+          }}
+        />
+      </main>
+    )
+  }
+
+  it('shows the section and course quietly, and links back to its own tab', () => {
+    renderPage({ ...RECIPE, status: 'idea', course: 'dessert' })
+    expect(screen.getByText('Idea · Dessert')).toHaveClass('meta')
+    expect(screen.getByRole('link', { name: 'All recipes' })).toHaveAttribute('href', '#/ideas')
+  })
+
+  it('moves an idea to Tried and true and back, announcing each move and keeping focus on the button', async () => {
+    const user = userEvent.setup()
+    render(<MovablePage start={{ ...RECIPE, status: 'idea' }} />)
+    const move = screen.getByRole('button', { name: 'Move to Tried and true' })
+    expect(move).toHaveClass('button')
+    await user.click(move)
+
+    const back = screen.getByRole('button', { name: 'Move back to Ideas' })
+    expect(back).toHaveFocus()
+    expect(back).toHaveClass('link-button')
+    expect(screen.getByText('Moved to Tried and true.').closest('[role="status"]')).not.toBeNull()
+    expect(screen.getByText('Tried and true · Meal')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All recipes' })).toHaveAttribute('href', '#/')
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(back)
+    expect(screen.getByRole('button', { name: 'Move to Tried and true' })).toHaveFocus()
+    expect(screen.getByText('Moved back to Ideas.')).toBeInTheDocument()
+    expect(screen.queryByText('Moved to Tried and true.')).toBeNull()
+  })
+
+  it('says so, and changes nothing, when the move cannot be saved', async () => {
+    const user = userEvent.setup()
+    render(<MovablePage start={{ ...RECIPE, status: 'idea' }} saves={false} />)
+    const move = screen.getByRole('button', { name: 'Move to Tried and true' })
+    await user.click(move)
+    expect(move).toHaveFocus()
+    expect(screen.getByText(/Couldn't move it\. This browser's storage/)).toHaveAttribute('role', 'status')
+    expect(screen.getByText('Idea · Meal')).toBeInTheDocument()
+  })
+
+  it('offers no move for the sample', () => {
+    const onMove = vi.fn(() => true)
+    render(
+      <main>
+        <RecipePage recipe={SAMPLE_RECIPE} isSample onMove={onMove} />
+      </main>,
+    )
+    expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
+  })
+
+  it('has no axe violations for an idea', async () => {
+    render(<MovablePage start={{ ...RECIPE, status: 'idea' }} />)
+    expect(await axeViolations()).toEqual([])
   })
 })

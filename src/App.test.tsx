@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
 import type { Recipe } from './lib/recipe'
-import { STORAGE_KEY } from './lib/storage'
+import { loadState, loadSyncState, STORAGE_KEY } from './lib/storage'
 import { axeViolations, copyIndexHtmlLangAndTitle } from './test-utils'
 
 const SAVED: Recipe = {
   id: 'toast',
   title: 'Buttered Toast',
+  status: 'tried',
+  course: 'meal',
   servings: 1,
   source: null,
   tags: [],
@@ -40,14 +42,14 @@ describe('App shell', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByRole('heading', { level: 1, name: 'Recipe Box' })).toBeInTheDocument()
     expect(screen.getByRole('main')).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Recipes' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Recipes – Tried and true' })).toBeInTheDocument()
   })
 })
 
 describe('recipe list', () => {
   it('shows the sample, labelled, when there are no saved recipes', () => {
     render(<App />)
-    const list = screen.getByRole('region', { name: 'Recipes' })
+    const list = screen.getByRole('region', { name: 'Recipes – Tried and true' })
     expect(within(list).getByText(/You have no recipes yet/)).toBeInTheDocument()
     const link = within(list).getByRole('link', { name: 'Lemony Chickpea and Spinach Skillet' })
     // The tag is outside the link (so it isn't underlined) but still read with it.
@@ -105,8 +107,15 @@ describe('routing', () => {
     expect(document.title).toBe('Cooking: Lemony Chickpea and Spinach Skillet – Recipe Box')
 
     goTo('#/')
-    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Recipes' })).toHaveFocus())
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: 'Recipes – Tried and true' })).toHaveFocus(),
+    )
     expect(document.title).toBe('Recipe Box')
+
+    goTo('#/ideas')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Recipes – Ideas' })).toHaveFocus())
+    expect(screen.getByRole('link', { name: 'Ideas (0)' })).toHaveAttribute('aria-current', 'page')
+    expect(document.title).toBe('Ideas – Recipe Box')
   })
 
   it('opens a saved recipe by id', () => {
@@ -133,6 +142,41 @@ describe('routing', () => {
     window.location.hash = '#/recipe/sample'
     render(<App />)
     expect(screen.getByRole('heading', { level: 2, name: 'Page not found' })).toBeInTheDocument()
+  })
+})
+
+describe('moving a recipe between Ideas and Tried and true', () => {
+  it('saves at once, marks it for sync, and lists it in its new tab', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recipes: [{ ...SAVED, status: 'idea', course: 'dessert' }] }))
+    window.location.hash = '#/ideas'
+    render(<App />)
+    expect(screen.getByRole('link', { name: 'Ideas (1)' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { level: 3, name: 'Desserts' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Buttered Toast' }))
+    expect(screen.getByText('Idea · Dessert')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Move to Tried and true' }))
+    expect(screen.getByRole('button', { name: 'Move back to Ideas' })).toHaveFocus()
+    expect(screen.getByText('Moved to Tried and true.').closest('[role="status"]')).not.toBeNull()
+    expect(screen.getByText('Tried and true · Dessert')).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/recipe/toast')
+    expect(loadState().recipes[0]).toMatchObject({ status: 'tried', course: 'dessert' })
+    expect(loadState().recipes[0].updatedAt).not.toBe(SAVED.updatedAt)
+    expect(loadSyncState().dirty.has('toast')).toBe(true)
+
+    expect(screen.getByRole('link', { name: 'All recipes' })).toHaveAttribute('href', '#/')
+    goTo('#/')
+    expect(screen.getByRole('link', { name: 'Tried and true (1)' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Ideas (0)' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buttered Toast' })).toBeInTheDocument()
+  })
+
+  it('offers no move for the sample, which can only be copied', () => {
+    window.location.hash = '#/recipe/sample'
+    render(<App />)
+    expect(screen.getByText('Tried and true · Meal')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
   })
 })
 

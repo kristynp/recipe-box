@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test'
 import type { Recipe } from '../../src/lib/recipe'
 import { settle } from './app'
 import { fakeCommons } from './commons'
-import { COOKIES_ID, OATS_ID, PASTED_TEXT, PHOTO_RECIPES, SEEDED_RECIPES, SOUP_ID } from './seed'
+import { COOKIES_ID, OATS_ID, PASTED_TEXT, PHOTO_RECIPES, RICE_ID, SEEDED_RECIPES, SOUP_ID } from './seed'
 
 /** 320 is the narrowest phone; 640 stands in for 1280 at 200% zoom; 1280 is a laptop. */
 export const WIDTHS = [320, 640, 1280] as const
@@ -33,10 +33,15 @@ async function headerSynced(page: Page): Promise<void> {
 export const VIEWS: readonly View[] = [
   { name: 'list-sample', hash: '#/' },
   { name: 'list-seeded', hash: '#/', recipes: SEEDED_RECIPES },
+  { name: 'list-ideas', hash: '#/ideas', recipes: SEEDED_RECIPES },
+  // The Ideas tab's empty state, beside the sample.
+  { name: 'list-ideas-empty', hash: '#/ideas' },
   // Two recipes with photos (one the longest title), two without.
   { name: 'list-photos', hash: '#/', recipes: PHOTO_RECIPES },
   { name: 'recipe-sample', hash: '#/recipe/sample' },
   { name: 'recipe', hash: `#/recipe/${SOUP_ID}`, recipes: SEEDED_RECIPES },
+  // An idea, with its "Move to Tried and true" button.
+  { name: 'recipe-idea', hash: `#/recipe/${RICE_ID}`, recipes: SEEDED_RECIPES },
   // A CC BY photo's credit line.
   { name: 'recipe-photo-credit', hash: `#/recipe/${SOUP_ID}`, recipes: PHOTO_RECIPES },
   { name: 'recipe-scaled', hash: `#/recipe/${SOUP_ID}?servings=9`, recipes: SEEDED_RECIPES },

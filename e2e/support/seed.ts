@@ -28,6 +28,8 @@ export const SEEDED_RECIPES: Recipe[] = [
   {
     id: SOUP_ID,
     title: 'Tomato and White Bean Soup',
+    status: 'tried',
+    course: 'meal',
     servings: 6,
     source: 'https://example.com/tomato-bean-soup',
     tags: ['soup', 'weeknight'],
@@ -53,6 +55,8 @@ export const SEEDED_RECIPES: Recipe[] = [
   {
     id: OATS_ID,
     title: 'Overnight Oats',
+    status: 'tried',
+    course: 'meal',
     servings: null,
     source: null,
     tags: ['breakfast'],
@@ -72,6 +76,8 @@ export const SEEDED_RECIPES: Recipe[] = [
   {
     id: COOKIES_ID,
     title: 'Brown Butter Oatmeal Cookies with Toasted Pecans and Flaky Sea Salt',
+    status: 'tried',
+    course: 'dessert',
     servings: 24,
     source: null,
     tags: ['baking', 'cookies', 'make ahead'],
@@ -95,6 +101,8 @@ export const SEEDED_RECIPES: Recipe[] = [
   {
     id: RICE_ID,
     title: 'Rice ratios',
+    status: 'idea',
+    course: 'meal',
     servings: null,
     source: null,
     tags: [],
@@ -133,6 +141,8 @@ export const PHOTO_RECIPES: Recipe[] = SEEDED_RECIPES.map((recipe) => {
 export const otherDeviceRecipe: Recipe = {
   id: 'recipe-e2e-other-device',
   title: 'Garlic Green Beans',
+  status: 'tried',
+  course: 'meal',
   servings: 4,
   source: null,
   tags: ['side'],

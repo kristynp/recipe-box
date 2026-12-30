@@ -12,6 +12,8 @@ import {
 const RECIPE: Recipe = {
   id: 'recipe-abc',
   title: 'Crème brûlée 🍮',
+  status: 'tried',
+  course: 'meal',
   servings: 4,
   source: null,
   tags: ['dessert'],
@@ -79,6 +81,16 @@ describe('recipeFileText / parseRecipeFile', () => {
     expect(parseRecipeFile(text, 'recipe-abc')).toEqual(RECIPE)
   })
 
+  it('carries the section and course through the file, and reads older files as tried meals', () => {
+    const idea = { ...RECIPE, status: 'idea' as const, course: 'dessert' as const }
+    const text = recipeFileText(idea)
+    expect(text).toContain('"status": "idea"')
+    expect(text).toContain('"course": "dessert"')
+    expect(parseRecipeFile(text, 'recipe-abc')).toEqual(idea)
+    const { status: _status, course: _course, ...old } = JSON.parse(text) as Record<string, unknown>
+    expect(parseRecipeFile(JSON.stringify(old), 'recipe-abc')).toEqual({ ...idea, status: 'tried', course: 'meal' })
+  })
+
   it('takes the id from the file name, not the file', () => {
     expect(parseRecipeFile(recipeFileText(RECIPE), 'recipe-other')?.id).toBe('recipe-other')
   })
@@ -101,6 +113,18 @@ describe('sameRecipe', () => {
   it('notices any other difference', () => {
     expect(sameRecipe(RECIPE, { ...RECIPE, title: 'Other' })).toBe(false)
     expect(sameRecipe(RECIPE, { ...RECIPE, steps: [] })).toBe(false)
+  })
+
+  it('notices a move between sections, and a change of course', () => {
+    expect(sameRecipe(RECIPE, { ...RECIPE, status: 'idea' })).toBe(false)
+    expect(sameRecipe(RECIPE, { ...RECIPE, course: 'dessert' })).toBe(false)
+  })
+
+  it('treats a recipe from before sections existed as the same tried meal', () => {
+    const { status: _status, course: _course, ...old } = RECIPE
+    // As a file from an older version reads before it is cleaned.
+    expect(sameRecipe(RECIPE, old as Recipe)).toBe(true)
+    expect(sameRecipe({ ...RECIPE, status: 'idea' }, old as Recipe)).toBe(false)
   })
 
   it('notices a photo added, changed or removed', () => {

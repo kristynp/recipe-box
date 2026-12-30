@@ -3,7 +3,7 @@
 
 import { formatAmount, parseAmount } from './amount'
 import { newId } from './id'
-import { sourceLink, type Ingredient, type Recipe } from './recipe'
+import { sourceLink, type Course, type Ingredient, type Recipe } from './recipe'
 import type { RecipePhoto } from './recipePhoto'
 import { canMark, normalizeName, renameMarks, unknownMarks } from './stepMarks'
 
@@ -13,6 +13,7 @@ export type StepRow = { id: string; text: string }
 
 export type RecipeForm = {
   title: string
+  course: Course
   servings: string
   source: string
   tags: string
@@ -23,8 +24,11 @@ export type RecipeForm = {
   photo: RecipePhoto | null
 }
 
-/** A recipe without its id or save time: the editor's result, given both when it is saved. */
-export type RecipeDraft = Omit<Recipe, 'id' | 'updatedAt'>
+/**
+ * A recipe without its id, save time or section: the editor's result, given those when it
+ * is saved. The section (idea or tried) is set by the app, never by the editor.
+ */
+export type RecipeDraft = Omit<Recipe, 'id' | 'updatedAt' | 'status'>
 
 /**
  * A problem with one field. `field` names it: "title", "servings", "source",
@@ -63,10 +67,11 @@ export function newStepRow(taken: readonly { id: string }[]): StepRow {
   return { id, text: '' }
 }
 
-/** The form for a new recipe: blank, with one ingredient row and one step to start. */
+/** The form for a new recipe: blank, a meal, with one ingredient row and one step to start. */
 export function emptyForm(): RecipeForm {
   return {
     title: '',
+    course: 'meal',
     servings: '',
     source: '',
     tags: '',
@@ -81,6 +86,7 @@ export function emptyForm(): RecipeForm {
 export function recipeToForm(recipe: Recipe): RecipeForm {
   return {
     title: recipe.title,
+    course: recipe.course,
     servings: recipe.servings === null ? '' : String(recipe.servings),
     source: recipe.source ?? '',
     tags: recipe.tags.join(', '),
@@ -216,6 +222,7 @@ export function validateForm(form: RecipeForm): ValidationResult {
     ok: true,
     recipe: {
       title,
+      course: form.course,
       servings: servingsText === '' ? null : servings,
       source: source === '' ? null : source,
       tags: parseTags(form.tags),

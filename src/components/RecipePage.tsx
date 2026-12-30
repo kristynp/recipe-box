@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import { useScale } from '../hooks/useScale'
-import { displayTitle, measureText, sourceLink, type Recipe } from '../lib/recipe'
+import { displayTitle, measureText, sourceLink, type Recipe, type RecipeStatus } from '../lib/recipe'
 import { photoCredit } from '../lib/recipePhoto'
-import { cookHref, editHref, LIST_HREF, recipeHref } from '../lib/route'
+import { cookHref, editHref, listHref, recipeHref } from '../lib/route'
 import { baseServings, scaleRecipe, type Scale } from '../lib/scale'
+import { sectionLine } from '../lib/sections'
 import { PAGE_HEADING_ID, PageHeading } from './PageHeading'
 import { ScaleControl } from './ScaleControl'
 import { StepText } from './StepText'
@@ -15,11 +16,24 @@ type Props = {
   onCopy?: () => Promise<boolean>
   /** The scale from the link (?servings=6); the stored recipe is never changed. */
   scale?: Scale
+  /** Saves the recipe in another section (Ideas or Tried and true); false if it couldn't be saved. */
+  onMove?: (status: RecipeStatus) => boolean
 }
 
-export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props) {
+const MOVED_TEXT: Record<RecipeStatus, string> = {
+  tried: 'Moved to Tried and true.',
+  idea: 'Moved back to Ideas.',
+}
+
+const STORAGE_PROBLEM = "This browser's storage may be full or turned off."
+const COPY_PROBLEM = `Couldn't save a copy. ${STORAGE_PROBLEM}`
+const MOVE_PROBLEM = `Couldn't move it. ${STORAGE_PROBLEM}`
+
+export function RecipePage({ recipe, isSample, onCopy, scale: requested, onMove }: Props) {
   const id = useId()
-  const [copyFailed, setCopyFailed] = useState(false)
+  const [problem, setProblem] = useState('')
+  // Each move gets a new count, so its text is announced again even when it repeats.
+  const [moved, setMoved] = useState({ text: '', count: 0 })
   // Copying waits for the sample's photo to be read, so a second press meanwhile is ignored
   // rather than saving a second copy.
   const copying = useRef(false)
@@ -29,12 +43,37 @@ export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props
   const { ingredients, steps } = scaleRecipe(recipe, factor)
   const link = sourceLink(recipe.source)
   const credit = photoCredit(recipe.photo)
+
+  async function copy(save: () => Promise<boolean>) {
+    if (copying.current) return
+    copying.current = true
+    try {
+      setProblem((await save()) ? '' : COPY_PROBLEM)
+    } catch {
+      setProblem(COPY_PROBLEM)
+    } finally {
+      copying.current = false
+    }
+  }
+
+  /** Moves the recipe to the other section, and says so (or why it couldn't). */
+  function move(save: (status: RecipeStatus) => boolean) {
+    const to = recipe.status === 'idea' ? 'tried' : 'idea'
+    if (save(to)) {
+      setProblem('')
+      setMoved((m) => ({ text: MOVED_TEXT[to], count: m.count + 1 }))
+    } else {
+      setMoved((m) => ({ text: '', count: m.count }))
+      setProblem(MOVE_PROBLEM)
+    }
+  }
   return (
     <article className="card" aria-labelledby={PAGE_HEADING_ID}>
       <p className="back">
-        <a href={LIST_HREF}>All recipes</a>
+        <a href={listHref(recipe.status)}>All recipes</a>
       </p>
       <PageHeading>{displayTitle(recipe)}</PageHeading>
+      <p className="meta">{sectionLine(recipe)}</p>
       {isSample && <p className="meta">Sample recipe</p>}
       {/* Servings that aren't a whole number can't be stepped; they scale by a multiplier. */}
       {recipe.servings !== null && baseServings(recipe.servings) === null && (
@@ -73,24 +112,28 @@ export function RecipePage({ recipe, isSample, onCopy, scale: requested }: Props
           <button
             type="button"
             className="button button-secondary"
-            onClick={async () => {
-              if (copying.current) return
-              copying.current = true
-              try {
-                setCopyFailed(!(await onCopy()))
-              } catch {
-                setCopyFailed(true)
-              } finally {
-                copying.current = false
-              }
-            }}
+            onClick={() => copy(onCopy)}
           >
             Make a copy to edit
           </button>
         )}
+        {/* One button that changes in place, so focus stays on it after a move. An idea's
+            is a clear button; a tried recipe's is a quiet link-styled one. */}
+        {!isSample && onMove && (
+          <button
+            type="button"
+            className={recipe.status === 'idea' ? 'button button-secondary' : 'link-button'}
+            onClick={() => move(onMove)}
+          >
+            {recipe.status === 'idea' ? 'Move to Tried and true' : 'Move back to Ideas'}
+          </button>
+        )}
       </div>
       <p role="status" className="problem-status">
-        {copyFailed && "Couldn't save a copy. This browser's storage may be full or turned off."}
+        {problem}
+      </p>
+      <p role="status" className="meta">
+        {moved.text && <span key={moved.count}>{moved.text}</span>}
       </p>
 
       <section aria-labelledby={`${id}-ingredients`}>

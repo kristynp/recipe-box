@@ -25,6 +25,7 @@ function row(id: string, amount: string, unit: string, name: string, note = ''):
 
 const FORM: RecipeForm = {
   title: ' Pancakes ',
+  course: 'dessert',
   servings: ' 4 ',
   source: ' https://example.com/pancakes ',
   tags: 'breakfast, sweet , ,breakfast',
@@ -54,6 +55,7 @@ describe('validateForm: a valid form', () => {
       ok: true,
       recipe: {
         title: 'Pancakes',
+        course: 'dessert',
         servings: 4,
         source: 'https://example.com/pancakes',
         tags: ['breakfast', 'sweet'],
@@ -81,7 +83,7 @@ describe('validateForm: a valid form', () => {
     const result = validateForm({ ...emptyForm(), title: 'Toast' })
     expect(result).toEqual({
       ok: true,
-      recipe: { title: 'Toast', servings: null, source: null, tags: [], notes: '', ingredients: [], steps: [] },
+      recipe: { title: 'Toast', course: 'meal', servings: null, source: null, tags: [], notes: '', ingredients: [], steps: [] },
     })
   })
 
@@ -242,13 +244,18 @@ describe('recipeToForm', () => {
     expect(form.tags).toBe('weeknight, vegetarian, one pan')
     expect(form.servings).toBe('4')
     const result = validateForm(form)
-    expect(result).toEqual({ ok: true, recipe: { ...SAMPLE_RECIPE, id: undefined, updatedAt: undefined } })
+    expect(result).toEqual({
+      ok: true,
+      recipe: { ...SAMPLE_RECIPE, id: undefined, status: undefined, updatedAt: undefined },
+    })
   })
 
   it('round-trips ranges, rare fractions and missing values', () => {
     const recipe: Recipe = {
       id: 'r',
       title: 'T',
+      status: 'tried',
+      course: 'beverage',
       servings: null,
       source: null,
       tags: [],
@@ -265,8 +272,25 @@ describe('recipeToForm', () => {
     expect(form.ingredients.map((r) => r.amount)).toEqual(['1½–2', '1 3/10', ''])
     expect(form.servings).toBe('')
     expect(form.source).toBe('')
-    const { id: _id, updatedAt: _updatedAt, ...draft } = recipe
+    const { id: _id, status: _status, updatedAt: _updatedAt, ...draft } = recipe
+    expect(form.course).toBe('beverage')
     expect(validateForm(form)).toEqual({ ok: true, recipe: draft })
+  })
+})
+
+describe('the course', () => {
+  it('starts as a meal, comes from the recipe, is saved, and counts as a change', () => {
+    expect(emptyForm().course).toBe('meal')
+    const form = recipeToForm({ ...SAMPLE_RECIPE, course: 'dessert' })
+    expect(form.course).toBe('dessert')
+    const result = validateForm({ ...form, course: 'beverage' })
+    expect(result.ok && result.recipe.course).toBe('beverage')
+    expect(hasChanges(form, { ...form, course: 'meal' })).toBe(true)
+  })
+
+  it('leaves the section (idea or tried) out of the draft, for the app to set', () => {
+    const result = validateForm(recipeToForm({ ...SAMPLE_RECIPE, status: 'idea' }))
+    expect(result.ok && result.recipe).not.toHaveProperty('status')
   })
 })
 

@@ -18,11 +18,12 @@ import { useHash } from './hooks/useHash'
 import { useSync } from './hooks/useSync'
 import { parseRecipe } from './lib/parseRecipe'
 import { takeLinkFromLocation, type TakenLink } from './lib/phoneLink'
-import { displayTitle, type Recipe } from './lib/recipe'
+import { displayTitle, type Recipe, type RecipeStatus } from './lib/recipe'
 import type { RecipeDraft } from './lib/recipeForm'
 import {
   editHref,
   LIST_HREF,
+  listHref,
   parseRoute,
   PASTE_HREF,
   PASTE_REVIEW_HREF,
@@ -47,7 +48,7 @@ import { compactStatus, headerAnnouncement } from './lib/syncMessages'
 const APP_NAME = 'Recipe Box'
 
 function documentTitle(route: Route, recipe: Recipe | undefined): string {
-  if (route.page === 'list') return APP_NAME
+  if (route.page === 'list') return route.tab === 'idea' ? `Ideas – ${APP_NAME}` : APP_NAME
   if (route.page === 'new') return `New recipe – ${APP_NAME}`
   if (route.page === 'paste') return `Paste a recipe – ${APP_NAME}`
   if (route.page === 'pasteReview') return `Check the pasted recipe – ${APP_NAME}`
@@ -139,8 +140,13 @@ export default function App({ initialLink = null }: Props) {
     return true
   }
 
-  function saveDraft(draft: RecipeDraft, id: string): boolean {
-    return saveAndGo({ ...draft, id, updatedAt: new Date().toISOString() }, recipeHref(id), 'Saved')
+  /** Saves the editor's draft in a section: 'idea' for a new recipe, or where it already was. */
+  function saveDraft(draft: RecipeDraft, id: string, status: RecipeStatus): boolean {
+    return saveAndGo(
+      { ...draft, id, status, updatedAt: new Date().toISOString() },
+      recipeHref(id),
+      'Saved',
+    )
   }
 
   /**
@@ -148,11 +154,11 @@ export default function App({ initialLink = null }: Props) {
    * edit becomes its own recipe, and the page says so.
    */
   function saveEdit(draft: RecipeDraft, target: Recipe): boolean {
-    if (!changedElsewhere(target.id)) return saveDraft(draft, target.id)
+    if (!changedElsewhere(target.id)) return saveDraft(draft, target.id, target.status)
     const id = newRecipeId(saved)
     const copyTitle = `${displayTitle(draft)} ${COPY_SUFFIX}`
     return saveAndGo(
-      { ...draft, id, title: copyTitle, updatedAt: new Date().toISOString() },
+      { ...draft, id, title: copyTitle, status: target.status, updatedAt: new Date().toISOString() },
       recipeHref(id),
       `“${displayTitle(target)}” was changed on your other device while you were editing, so both versions are kept: your edit is saved as this recipe, “${copyTitle}”.`,
       true,
@@ -174,7 +180,7 @@ export default function App({ initialLink = null }: Props) {
   }
 
   function savePasted(draft: RecipeDraft): boolean {
-    if (!saveDraft(draft, newRecipeId(saved))) return false
+    if (!saveDraft(draft, newRecipeId(saved), 'idea')) return false
     setPasteText('')
     savePasteText('')
     return true
@@ -191,6 +197,8 @@ export default function App({ initialLink = null }: Props) {
     const copy: Recipe = {
       ...sample,
       ...(inlined ? { photo: inlined } : {}),
+      // Like every new recipe, the copy starts in Ideas.
+      status: 'idea',
       id: newRecipeId(saved),
       updatedAt: new Date().toISOString(),
     }
@@ -203,9 +211,18 @@ export default function App({ initialLink = null }: Props) {
     if (!state) return 'failed'
     setSaved(state.recipes)
     sync.syncSoon()
-    replacePage(LIST_HREF)
+    replacePage(listHref(target.status))
     setNotice({ hash: window.location.hash, text: `Deleted ${displayTitle(target)}` })
     return 'deleted'
+  }
+
+  /** Moves a recipe to the other section, saving it at once. False if it couldn't be saved. */
+  function moveRecipe(target: Recipe, status: RecipeStatus): boolean {
+    const state = saveRecipe({ ...target, status, updatedAt: new Date().toISOString() })
+    if (!state) return false
+    setSaved(state.recipes)
+    sync.syncSoon()
+    return true
   }
 
   useEffect(() => {
@@ -230,7 +247,7 @@ export default function App({ initialLink = null }: Props) {
   }, [hash, hasPendingLink])
 
   let page
-  if (route.page === 'list') page = <RecipeList recipes={recipes} isSample={isSample} />
+  if (route.page === 'list') page = <RecipeList recipes={recipes} isSample={isSample} tab={route.tab} />
   else if (route.page === 'recipe' && recipe) {
     page = (
       <RecipePage
@@ -238,6 +255,7 @@ export default function App({ initialLink = null }: Props) {
         recipe={recipe}
         isSample={isSample}
         onCopy={copySample}
+        onMove={(status) => moveRecipe(recipe, status)}
         scale={route.scale}
       />
     )
@@ -248,7 +266,7 @@ export default function App({ initialLink = null }: Props) {
       <RecipeEditor
         key="new"
         recipe={null}
-        onSave={(draft) => saveDraft(draft, newRecipeId(saved))}
+        onSave={(draft) => saveDraft(draft, newRecipeId(saved), 'idea')}
         onCancel={() => replacePage(LIST_HREF)}
       />
     )

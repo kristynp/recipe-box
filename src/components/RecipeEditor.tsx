@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useFocusAfterRender } from '../hooks/useFocusAfterRender'
 import { moveItem, removeItem, replaceItem } from '../lib/list'
 import { displayTitle, type Recipe } from '../lib/recipe'
+import { COURSE_GROUP_LABEL, COURSES } from '../lib/sections'
 import {
   emptyForm,
   formIngredients,
@@ -240,6 +241,23 @@ export function RecipeEditor({ recipe, draft, onSave, onCancel, onDelete }: Prop
           error={errorFor('title')}
           autoComplete="off"
         />
+        <fieldset className="field choices">
+          <legend>Type</legend>
+          <div className="choice-options">
+            {COURSES.map((course) => (
+              <label key={course} className="choice">
+                <input
+                  type="radio"
+                  name="edit-course"
+                  value={course}
+                  checked={form.course === course}
+                  onChange={() => setForm((f) => ({ ...f, course }))}
+                />
+                {COURSE_GROUP_LABEL[course]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <TextField
           id={controlId('servings')}
           label="Servings"

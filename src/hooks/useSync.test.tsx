@@ -10,6 +10,8 @@ import { useSync } from './useSync'
 const recipe = (id: string): Recipe => ({
   id,
   title: `Recipe ${id}`,
+  status: 'tried',
+  course: 'meal',
   servings: null,
   source: null,
   tags: [],

@@ -12,6 +12,8 @@ import { CookPage } from './CookPage'
 const RECIPE: Recipe = {
   id: 'r1',
   title: 'Pancakes',
+  status: 'tried',
+  course: 'meal',
   servings: 4,
   source: null,
   tags: [],

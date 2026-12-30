@@ -12,6 +12,10 @@ export const SAMPLE_RECIPE_ID = 'sample'
 export const SAMPLE_RECIPE: Recipe = {
   id: SAMPLE_RECIPE_ID,
   title: 'Lemony Chickpea and Spinach Skillet',
+  // Shown as a tried meal, so the default tab has something to show. A copy of it starts
+  // in Ideas, like every new recipe.
+  status: 'tried',
+  course: 'meal',
   servings: 4,
   source: null,
   tags: ['weeknight', 'vegetarian', 'one pan'],

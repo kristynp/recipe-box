@@ -5,6 +5,8 @@ import { changedSinceOpened } from './staleEdit'
 const OPENED: Recipe = {
   id: 'a',
   title: 'Soup',
+  status: 'tried',
+  course: 'meal',
   servings: 2,
   source: null,
   tags: [],

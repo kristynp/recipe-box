@@ -121,12 +121,12 @@ describe('reading a pasted recipe', () => {
     expect(steps[0]).toHaveTextContent('Boil the 8 oz spaghetti until just tender.')
 
     const [recipe] = loadState().recipes
-    expect(recipe).toMatchObject({ title: 'Garlic Butter Noodles', servings: 2 })
+    expect(recipe).toMatchObject({ title: 'Garlic Butter Noodles', status: 'idea', course: 'meal', servings: 2 })
     expect(recipe.ingredients).toHaveLength(5)
     // The pasted text is cleared, ready for the next paste.
     expect(loadPasteText()).toBe('')
 
-    goTo('#/')
+    goTo('#/ideas')
     expect(screen.getByRole('link', { name: 'Garlic Butter Noodles' })).toBeInTheDocument()
     goTo('#/paste')
     expect(textBox()).toHaveValue('')

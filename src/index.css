@@ -104,6 +104,46 @@ a {
   margin: 0 0 0.5rem;
 }
 
+/* The list's section tabs: plain links on one line over a divider. The current tab is bold
+   with a 3px bar (6.4:1 on surface) and aria-current, so color is never the only sign. */
+.tabs ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--divider);
+}
+
+.tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.25rem 0.625rem;
+  border-bottom: 3px solid transparent;
+  text-decoration: none;
+}
+
+.tabs li:first-child a {
+  padding-left: 0;
+}
+
+.tabs a:hover {
+  text-decoration: underline;
+}
+
+.tabs a[aria-current='page'] {
+  border-bottom-color: var(--button-bg);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Meals, Desserts and Beverages within a tab. */
+.course-group h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1.0625rem;
+}
+
 .recipe-list {
   margin: 0;
   padding-left: 1.25rem;
@@ -196,6 +236,22 @@ a {
 
 .button-secondary:hover {
   background: var(--bg);
+  color: var(--button-bg-hover);
+}
+
+/* A quiet button that reads as a link ("Move back to Ideas"), still 44px tall. */
+.link-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:hover {
   color: var(--button-bg-hover);
 }
 
@@ -372,6 +428,42 @@ a {
   min-height: calc(3lh + 1rem + 2px);
   max-height: calc(12lh + 1rem + 2px);
   overflow-y: auto;
+}
+
+/* The editor's Type radios (Meals, Desserts, Beverages): one compact row (wrapping at 320px), each label a 44px-tall target. */
+.choices {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.editor .choice input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--button-bg);
 }
 
 /* Space between each part of the form, so "Add step" doesn't touch the Notes label. */

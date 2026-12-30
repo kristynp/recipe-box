@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { cookHref, editHref, LIST_HREF, NEW_HREF, parseRoute, PASTE_HREF, PASTE_REVIEW_HREF, recipeHref } from './route'
+import {
+  cookHref,
+  editHref,
+  IDEAS_HREF,
+  LIST_HREF,
+  listHref,
+  NEW_HREF,
+  parseRoute,
+  PASTE_HREF,
+  PASTE_REVIEW_HREF,
+  recipeHref,
+} from './route'
 
 describe('parseRoute', () => {
-  it.each(['', '#', '#/'])('reads %j as the list', (hash) => {
-    expect(parseRoute(hash)).toEqual({ page: 'list' })
+  it.each(['', '#', '#/'])('reads %j as the list, on its Tried and true tab', (hash) => {
+    expect(parseRoute(hash)).toEqual({ page: 'list', tab: 'tried' })
+  })
+
+  it.each(['#/ideas', '#/ideas/'])('reads %j as the list, on its Ideas tab', (hash) => {
+    expect(parseRoute(hash)).toEqual({ page: 'list', tab: 'idea' })
   })
 
   it('reads recipe and cook routes', () => {
@@ -36,7 +51,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/recipe/a%20b%2Fc')).toEqual({ page: 'recipe', id: 'a b/c' })
   })
 
-  it.each(['#/nope', '#/recipe', '#/recipe/', '#/recipe/a/b', '#/recipe/a/cook/x', '#/recipe/a/edit/x', '#/recipe/a/editor', '#/new/x', '#/newer', '#/paste/x', '#/pasted', '#/paste/review/x', '#/recipe/%E0%A4%A'])(
+  it.each(['#/nope', '#/recipe', '#/recipe/', '#/recipe/a/b', '#/recipe/a/cook/x', '#/recipe/a/edit/x', '#/recipe/a/editor', '#/new/x', '#/newer', '#/paste/x', '#/pasted', '#/paste/review/x', '#/ideas/x', '#/idea', '#/recipe/%E0%A4%A'])(
     'reads %j as not found',
     (hash) => {
       expect(parseRoute(hash)).toEqual({ page: 'notFound' })
@@ -53,7 +68,10 @@ describe('hrefs', () => {
     expect(parseRoute(NEW_HREF)).toEqual({ page: 'new' })
     expect(parseRoute(PASTE_HREF)).toEqual({ page: 'paste' })
     expect(parseRoute(PASTE_REVIEW_HREF)).toEqual({ page: 'pasteReview' })
-    expect(parseRoute(LIST_HREF)).toEqual({ page: 'list' })
+    expect(parseRoute(LIST_HREF)).toEqual({ page: 'list', tab: 'tried' })
+    expect(parseRoute(IDEAS_HREF)).toEqual({ page: 'list', tab: 'idea' })
+    expect(listHref('tried')).toBe('#/')
+    expect(listHref('idea')).toBe('#/ideas')
   })
 })
 

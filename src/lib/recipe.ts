@@ -20,9 +20,19 @@ export type Step = {
   text: string
 }
 
+/** Which list a recipe is in: an idea not yet made, or one that is tried and true. */
+export type RecipeStatus = 'idea' | 'tried'
+
+/** A recipe's type (Meals, Desserts or Beverages), the group it is listed under within its section. */
+export type Course = 'meal' | 'dessert' | 'beverage'
+
 export type Recipe = {
   id: string
   title: string
+  /** Recipes saved before sections existed read as 'tried'; new ones start as 'idea'. */
+  status: RecipeStatus
+  /** Recipes saved before sections existed read as 'meal'. */
+  course: Course
   servings: number | null
   /** A link to where the recipe came from, for credit; only http(s) links are kept. */
   source: string | null

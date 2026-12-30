@@ -1,5 +1,6 @@
 // Hash routes, so the app works on GitHub Pages without server rewrites.
-//   #/                    the recipe list (also an empty hash)
+//   #/                    the recipe list's Tried and true tab (also an empty hash)
+//   #/ideas               the recipe list's Ideas tab
 //   #/recipe/<id>         one recipe
 //   #/recipe/<id>/cook    cook mode for that recipe
 //   (either can end in ?servings=6, or ?times=1/2 for a recipe without servings, to show
@@ -12,10 +13,11 @@
 //   (#/link?d=…, a phone link, is taken out of the address before routing; see lib/phoneLink)
 
 import { fraction, type Fraction } from './amount'
+import type { RecipeStatus } from './recipe'
 import type { Scale } from './scale'
 
 export type Route =
-  | { page: 'list' }
+  | { page: 'list'; tab: RecipeStatus }
   | { page: 'recipe'; id: string; scale?: Scale }
   | { page: 'cook'; id: string; scale?: Scale }
   | { page: 'edit'; id: string }
@@ -26,6 +28,7 @@ export type Route =
   | { page: 'notFound' }
 
 const RECIPE_PATH = /^\/recipe\/([^/]+)(?:\/(cook|edit))?\/?$/
+const IDEAS_PATH = /^\/ideas\/?$/
 const NEW_PATH = /^\/new\/?$/
 const PASTE_PATH = /^\/paste(\/review)?\/?$/
 const SYNC_PATH = /^\/sync\/?$/
@@ -56,7 +59,8 @@ function readScale(query: string): Scale | undefined {
 
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split(/\?(.*)/s)
-  if (path === '' || path === '/') return { page: 'list' }
+  if (path === '' || path === '/') return { page: 'list', tab: 'tried' }
+  if (IDEAS_PATH.test(path)) return { page: 'list', tab: 'idea' }
   if (NEW_PATH.test(path)) return { page: 'new' }
   if (SYNC_PATH.test(path)) return { page: 'sync' }
   const paste = PASTE_PATH.exec(path)
@@ -75,7 +79,15 @@ export function parseRoute(hash: string): Route {
   return scale ? { page, id, scale } : { page, id }
 }
 
+/** The list's default tab, Tried and true. */
 export const LIST_HREF = '#/'
+
+export const IDEAS_HREF = '#/ideas'
+
+/** The list tab for a section. */
+export function listHref(tab: RecipeStatus): string {
+  return tab === 'idea' ? IDEAS_HREF : LIST_HREF
+}
 
 export const NEW_HREF = '#/new'
 

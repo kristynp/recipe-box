@@ -12,6 +12,8 @@ import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
 const TOAST: Recipe = {
   id: 'toast',
   title: 'Buttered Toast',
+  status: 'tried',
+  course: 'meal',
   servings: 1,
   source: null,
   tags: ['breakfast'],
@@ -101,14 +103,24 @@ describe('creating a recipe', () => {
     ])
     expect(steps[1]).toHaveTextContent('Add the rest of the ½ cup milk.')
 
-    goTo('#/')
-    const list = screen.getByRole('region', { name: 'Recipes' })
-    expect(within(list).getByRole('link', { name: 'Pancakes' })).toBeInTheDocument()
+    // A new recipe starts in Ideas, as a meal unless another type was chosen.
+    expect(screen.getByText('Idea · Meal')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All recipes' })).toHaveAttribute('href', '#/ideas')
+    goTo('#/ideas')
+    const list = screen.getByRole('region', { name: 'Recipes – Ideas' })
+    const meals = within(list).getByRole('heading', { level: 3, name: 'Meals' })
+    expect(within(meals.nextElementSibling as HTMLElement).getByRole('link', { name: 'Pancakes' })).toBeInTheDocument()
     expect(within(list).queryByRole('link', { name: /Lemony/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
 
     const [saved] = loadState().recipes
-    expect(saved).toMatchObject({ title: 'Pancakes', servings: 4, tags: ['breakfast', 'sweet'] })
+    expect(saved).toMatchObject({
+      title: 'Pancakes',
+      status: 'idea',
+      course: 'meal',
+      servings: 4,
+      tags: ['breakfast', 'sweet'],
+    })
     expect(saved.id).toMatch(/^recipe-/)
   })
 
@@ -203,7 +215,9 @@ describe('editing a recipe', () => {
     expect(saved[0].id).not.toBe('sample')
     expect(window.location.hash).toBe(`#/recipe/${saved[0].id}/edit`)
 
-    goTo('#/')
+    // The copy starts in Ideas, like every new recipe.
+    expect(saved[0]).toMatchObject({ status: 'idea', course: 'meal' })
+    goTo('#/ideas')
     expect(screen.queryByText('Sample')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Lemony Chickpea and Spinach Skillet' })).toHaveAttribute(
       'href',
@@ -474,7 +488,7 @@ describe('cancel', () => {
     const user = userEvent.setup()
     openAt('#/new')
     await user.click(button('Cancel'))
-    expect(await screen.findByRole('heading', { level: 2, name: 'Recipes' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Recipes – Tried and true' })).toBeInTheDocument()
   })
 
   it('asks first when there are unsaved changes, in the page', async () => {
@@ -536,8 +550,9 @@ describe('delete', () => {
 
     await user.click(button('Delete recipe'))
     await user.click(button('Delete'))
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Recipes' })
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Recipes – Tried and true' })
     await waitFor(() => expect(heading).toHaveFocus())
+    expect(window.location.hash).toBe('#/')
     expect(screen.getByText('Deleted Buttered Toast')).toHaveAttribute('role', 'status')
     expect(screen.queryByRole('link', { name: 'Buttered Toast' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Jam' })).toBeInTheDocument()
@@ -577,5 +592,68 @@ describe('accessibility', () => {
     // Steps have only Remove: the order is fixed by editing the step text.
     expect(button('Remove step 1')).toHaveTextContent('Remove')
     expect(screen.queryByRole('button', { name: /^Move step/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('the Type radios', () => {
+  const radio = (name: string) => screen.getByRole('radio', { name })
+
+  it('offers Meals, Desserts and Beverages in a labelled group, Meals for a new recipe', async () => {
+    openAt('#/new')
+    const group = screen.getByRole('group', { name: 'Type' })
+    expect(within(group).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual([
+      'meal',
+      'dessert',
+      'beverage',
+    ])
+    expect(radio('Meals')).toBeChecked()
+    // Right after the title.
+    const title = field('Title')
+    expect(title.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(group.compareDocumentPosition(field('Servings')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('saves the chosen course with a new recipe, which starts in Ideas', async () => {
+    const user = userEvent.setup()
+    openAt('#/new')
+    await user.type(field('Title'), 'Lemonade')
+    await user.click(radio('Beverages'))
+    expect(radio('Beverages')).toBeChecked()
+    expect(radio('Meals')).not.toBeChecked()
+    await user.click(button('Save recipe'))
+    await screen.findByRole('heading', { level: 2, name: 'Lemonade' })
+    expect(screen.getByText('Idea · Beverage')).toBeInTheDocument()
+    expect(loadState().recipes[0]).toMatchObject({ status: 'idea', course: 'beverage' })
+  })
+
+  it("shows a saved recipe's type, and an edit keeps its section", async () => {
+    const user = userEvent.setup()
+    storeRecipes({ ...TOAST, status: 'tried', course: 'dessert' })
+    openAt('#/recipe/toast/edit')
+    expect(radio('Desserts')).toBeChecked()
+    await user.click(radio('Meals'))
+    await user.click(button('Save recipe'))
+    await screen.findByRole('heading', { level: 2, name: 'Buttered Toast' })
+    expect(loadState().recipes[0]).toMatchObject({ status: 'tried', course: 'meal' })
+  })
+
+  it('counts a changed course as a change on cancel', async () => {
+    const user = userEvent.setup()
+    storeRecipes(TOAST)
+    openAt('#/recipe/toast/edit')
+    await user.click(radio('Desserts'))
+    await user.click(button('Cancel'))
+    expect(screen.getByText('Discard your changes?')).toBeInTheDocument()
+  })
+
+  it('keeps an idea an idea when it is edited', async () => {
+    const user = userEvent.setup()
+    storeRecipes({ ...TOAST, status: 'idea' })
+    openAt('#/recipe/toast/edit')
+    await user.type(field('Title'), '!')
+    await user.click(button('Save recipe'))
+    await screen.findByRole('heading', { level: 2, name: 'Buttered Toast!' })
+    expect(loadState().recipes[0].status).toBe('idea')
   })
 })

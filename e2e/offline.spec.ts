@@ -29,8 +29,10 @@ test('the list, a recipe and cook mode work offline after one visit', async ({ p
   await context.setOffline(true)
   await page.reload()
 
-  await expect(page.getByRole('heading', { level: 2, name: 'Recipes' })).toBeVisible()
-  await expect(page.locator('ul.recipe-list a')).toHaveText(SEEDED_RECIPES.map((r) => r.title))
+  await expect(page.getByRole('heading', { level: 2, name: 'Recipes – Tried and true' })).toBeVisible()
+  await expect(page.locator('ul.recipe-list a')).toHaveText(
+    SEEDED_RECIPES.filter((r) => r.status === 'tried').map((r) => r.title),
+  )
   // The page and its script came from the worker's cache.
   expect(fromWorker).toContain('/recipe-box/')
   expect(fromWorker.some((path) => /^\/recipe-box\/assets\/.+\.js$/.test(path))).toBe(true)

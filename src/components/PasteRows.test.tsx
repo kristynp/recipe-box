@@ -11,6 +11,8 @@ import { axeViolations, copyIndexHtmlLangAndTitle } from '../test-utils'
 const SCONES: Recipe = {
   id: 'scones',
   title: 'Plain Scones',
+  status: 'tried',
+  course: 'meal',
   servings: 8,
   source: null,
   tags: [],
