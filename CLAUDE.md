@@ -21,7 +21,7 @@ A change is not done until `npm test`, `npm run typecheck` and `npm run lint` al
 
 ## Domain rules
 
-- A recipe has a title, servings, an optional source link, tags, notes, ingredients (amount, unit, name, optional note) and steps.
+- A recipe has a title, a section, a type, servings, an optional source link, tags, notes, ingredients (amount, unit, name, optional note) and steps. The section (`status`) is Ideas or Tried and true: new recipes (added, pasted or copied from the sample) start in Ideas, and recipes saved before sections existed read as Tried and true (the user's decision). The type (`course`) is meal, dessert or beverage, and defaults to meal.
 - Steps mark the ingredients they use with braces: `Whisk {flour} and {salt}`. A step can use part of an ingredient: `{sugar: 1/2 cup}`. When shown, each mark becomes its amount and name ("Whisk **2 cups flour** and **1 tsp salt**"). A mark that names no ingredient is shown as plain text and flagged in the editor, never dropped silently.
 - Amounts are stored as exact numbers or fractions (no floating-point drift: 1/3 cup stays 1/3 cup). Scaling servings scales every amount, including amounts inside steps.
 - Recipes get in by **pasting text**; the app splits it into title, ingredients and steps for the user to check. It suggests step marks where ingredient names appear; the user confirms each. The app never fetches, scrapes or copies web pages; a source link is stored only as a link, for credit. The one exception is recipe photos (below), found through the Wikimedia Commons API, which is not page scraping.
