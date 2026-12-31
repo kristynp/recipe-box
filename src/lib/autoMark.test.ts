@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escapeBraces, marksReminder, plainMentions, suggestMarks, type MarkIngredient } from './autoMark'
+import { escapeBraces, marksReminder, plainMentions, stepMentions, suggestMarks, type MarkIngredient } from './autoMark'
 
 const items = (...names: string[]): MarkIngredient[] => names.map((name) => ({ name, unit: '', note: '' }))
 /** One step, marked: its text. */
@@ -97,6 +97,7 @@ describe('suggestMarks: partial uses', () => {
       steps: ['Stir in the {sugar}.', 'Bake.'],
       checks: [],
       unmentioned: [],
+      checked: [],
       markedSteps: 1,
     })
     expect(suggestMarks(['Add the sugar.', 'Add the flour.'], items('sugar', 'flour')).markedSteps).toBe(2)
@@ -112,6 +113,7 @@ describe('suggestMarks: partial uses', () => {
     const result = suggestMarks(['Stir in the sugar.'], [{ ...sugar, note: 'divided' }])
     expect(result.steps).toEqual(['Stir in the sugar.'])
     expect(result.checks).toEqual(['“sugar” is divided: add the amount each step uses, like {sugar: ½ cup}.'])
+    expect(result.checked).toEqual(['sugar'])
     const eggs = suggestMarks(['Beat the eggs.'], [{ name: 'eggs', unit: '', note: 'Separated' }])
     expect(eggs.checks).toEqual(['“eggs” is divided: add the amount each step uses, like {eggs: 1}.'])
   })
@@ -257,6 +259,28 @@ describe('plainMentions', () => {
     const texts = ['Rub a little butter on the tray.', 'Add the {flour} and the chickpeas.']
     const found = plainMentions(texts, items('butter', 'flour', 'canned chickpeas', 'salt'))
     expect([...found].sort()).toEqual(['butter', 'canned chickpeas'])
+  })
+})
+
+describe('stepMentions', () => {
+  it('lists marked and mentioned ingredients once each, in order, with the first mark as written', () => {
+    const { mentions } = stepMentions(
+      ['Whisk the salt, { Flour } and {sugar: 1/2 cup}, then more sugar.', 'Add {{salt}} and {nothing}.'],
+      items('flour', 'sugar', 'salt'),
+    )
+    expect(mentions).toEqual([
+      [
+        { key: 'salt', mark: null },
+        { key: 'flour', mark: '{ Flour }' },
+        { key: 'sugar', mark: '{sugar: 1/2 cup}' },
+      ],
+      [],
+    ])
+  })
+
+  it('does not count the flour in "the flour mixture"', () => {
+    expect(stepMentions(['Stir in the flour mixture.'], items('flour')).mentions).toEqual([[]])
+    expect(marked(['flour'], 'Add the Flour  Mixture.')).toBe('Add the Flour  Mixture.')
   })
 })
 

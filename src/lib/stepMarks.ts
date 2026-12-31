@@ -78,6 +78,11 @@ function tokenize(text: string): Token[] {
   return tokens
 }
 
+/** Each mark in a step text: its body, and where its `{` starts and its `}` ends. */
+export function markSpans(text: string): { body: string; start: number; end: number }[] {
+  return tokenize(text).flatMap((token) => (token.kind === 'mark' ? [token] : []))
+}
+
 /** A name as marks compare it: trimmed, inner spaces collapsed, lower case. */
 export function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()

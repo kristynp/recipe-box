@@ -6,8 +6,9 @@
 // A mention is marked only when it clearly uses all of the ingredient; any other mention
 // is left unmarked and listed as a thing to check.
 
+import { dryPhrases } from './dryPhrase'
 import { looksLikeFullUse } from './fullUse'
-import { canMark, normalizeName } from './stepMarks'
+import { canMark, markSpans, normalizeName } from './stepMarks'
 import { singularUnit } from './units'
 
 /** What marking needs to know about an ingredient. */
@@ -27,6 +28,8 @@ export type MarkResult = {
   checks: string[]
   /** Names of ingredients no step mentions, in ingredient order. */
   unmentioned: string[]
+  /** Normalized names of the ingredients `checks` is about. */
+  checked: string[]
   /** How many steps got marks (see marksReminder). */
   markedSteps: number
 }
@@ -100,7 +103,8 @@ const JOINING_WORDS = new Set(['and', 'or', 'of', 'with', 'in', 'for', 'to', 'th
  * stick" for "3-inch cinnamon stick") or its last word ("chickpeas" for "canned
  * chickpeas"), longest first, if no other ingredient's name has those words. The mention
  * found covers the whole shorter form, so its mark replaces all of it. Names a mark can't
- * hold (see canMark) are skipped.
+ * hold (see canMark) are skipped, and so are phrases such as "the flour mixture" (see
+ * dryPhrases), which name a mix of ingredients rather than the flour itself.
  */
 function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   const byKey = new Map<string, MarkIngredient>()
@@ -173,7 +177,7 @@ function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   function mentions(text: string): Map<string, Range[]> {
     const lower = text.toLowerCase()
     const starts = wordStarts(lower)
-    const taken = braceSpans(text)
+    const taken: Range[] = [...braceSpans(text), ...dryPhrases(text)]
     const found = new Map<string, Range[]>()
     const search = (candidate: Candidate) => {
       for (const range of places(candidate, text, lower, starts)) {
@@ -202,13 +206,51 @@ export function plainMentions(texts: readonly string[], ingredients: readonly Ma
   return new Set(texts.flatMap((text) => [...mentions(text).keys()]))
 }
 
+/** An ingredient a step uses, marked or just mentioned. */
+export type StepMention = {
+  /** The ingredient's normalized name. */
+  key: string
+  /** The text of its first mark in the step, as written (`{sugar: 1/2 cup}`), or null if unmarked. */
+  mark: string | null
+}
+
+/**
+ * For each text, the ingredients it marks or mentions (mentions found as suggestMarks finds
+ * them), each once, in the order they first appear. Also returns the ingredients marks can
+ * name, by normalized name.
+ */
+export function stepMentions(
+  texts: readonly string[],
+  ingredients: readonly MarkIngredient[],
+): { byKey: ReadonlyMap<string, MarkIngredient>; mentions: StepMention[][] } {
+  const { byKey, mentions } = makeFinder(ingredients)
+  const all = texts.map((text) => {
+    const found: { key: string; start: number; mark: string | null }[] = []
+    for (const [key, ranges] of mentions(text)) found.push({ key, start: ranges[0].start, mark: null })
+    for (const { body, start, end } of markSpans(text)) {
+      const colon = body.indexOf(':')
+      const key = normalizeName(colon === -1 ? body : body.slice(0, colon))
+      if (byKey.has(key)) found.push({ key, start, mark: text.slice(start, end) })
+    }
+    found.sort((a, b) => a.start - b.start)
+    const byFirst = new Map<string, StepMention>()
+    for (const { key, mark } of found) {
+      const seen = byFirst.get(key)
+      if (!seen) byFirst.set(key, { key, mark })
+      else seen.mark ??= mark
+    }
+    return [...byFirst.values()]
+  })
+  return { byKey, mentions: all }
+}
+
 function stepList(numbers: readonly number[]): string {
   if (numbers.length === 1) return `step ${numbers[0]}`
   return `steps ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`
 }
 
 /** A mark with a part amount, shown as an example: {sugar: ½ cup}, or {eggs: 1}. */
-function partExample({ name, unit }: MarkIngredient): string {
+export function partExample({ name, unit }: MarkIngredient): string {
   return unit ? `{${name}: ½ ${singularUnit(unit)}}` : `{${name}: 1}`
 }
 
@@ -246,6 +288,7 @@ export function suggestMarks(
   const marks: (Range & { name: string })[][] = steps.map(() => [])
   const checks: string[] = []
   const unmentioned: string[] = []
+  const checked: string[] = []
   for (const [key, ingredient] of byKey) {
     const { name } = ingredient
     const inSteps = stepsWith.get(key) ?? []
@@ -254,6 +297,7 @@ export function suggestMarks(
       continue
     }
     const example = partExample(ingredient)
+    const checkCount = checks.length
     if (DIVIDED.test(ingredient.note)) {
       checks.push(`“${name}” is divided: add the amount each step uses, like ${example}.`)
     } else if (options.usedElsewhere?.has(key)) {
@@ -273,6 +317,7 @@ export function suggestMarks(
         )
       } else marks[i].push({ start, end, name })
     }
+    if (checks.length > checkCount) checked.push(key)
   }
 
   const marked = steps.map((text, i) => {
@@ -285,7 +330,7 @@ export function suggestMarks(
     return result + escapeBraces(text.slice(copied))
   })
   const markedSteps = marks.filter((m) => m.length > 0).length
-  return { steps: marked, checks, unmentioned, markedSteps }
+  return { steps: marked, checks, unmentioned, checked, markedSteps }
 }
 
 /** The reminder to check suggested marks, or null if no step got any. */
