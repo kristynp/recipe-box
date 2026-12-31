@@ -684,6 +684,32 @@ Steps
   })
 })
 
+describe('"mixture" after an ingredient', () => {
+  it('marks the wet step and lists the dry ingredients in a quick bread', () => {
+    const { form, checks } = parsed(`Maple Pumpkin Loaf
+Ingredients
+1 3/4 cups flour
+1 tsp baking soda
+1/2 tsp salt
+1 cup canned pumpkin
+2/3 cup maple syrup
+2 eggs
+1/3 cup melted butter
+Steps
+1. Whisk the flour, baking soda and salt in a bowl.
+2. In another bowl, beat the pumpkin, maple syrup, eggs and butter.
+3. Stir the flour mixture into the pumpkin mixture until just combined.
+4. Scrape into a loaf pan and bake for 1 hour.`)
+    expect(steps(form)).toEqual([
+      'Whisk the {flour}, {baking soda} and {salt} in a bowl.',
+      'In another bowl, beat the {canned pumpkin}, {maple syrup}, {eggs} and {melted butter}.',
+      'Stir the flour mixture ({flour}, {baking soda}, {salt}) into the pumpkin mixture until just combined.',
+      'Scrape into a loaf pan and bake for 1 hour.',
+    ])
+    expect(checks).toEqual([REMINDER(3)])
+  })
+})
+
 describe('things to check', () => {
   it('lists lines that could not be read as ingredients', () => {
     const { form, checks } = parsed(`Pancakes

@@ -49,6 +49,8 @@ const WORDS = /[\p{L}\p{N}]+/gu
 const FIRST_WORD = /^[\p{L}\p{N}]+/u
 const WORD_CHAR = /[\p{L}\p{N}]/u
 const SPACE = /\s/
+/** The word "mixture" right after a mention, any case: "the pumpkin mixture". */
+const MIXTURE_AFTER = /\s+mixture(?![\p{L}\p{N}])/iuy
 
 /**
  * The end of `phrase` (lower case, single spaces) if it starts at `at` in `lower`, with
@@ -103,8 +105,12 @@ const JOINING_WORDS = new Set(['and', 'or', 'of', 'with', 'in', 'for', 'to', 'th
  * stick" for "3-inch cinnamon stick") or its last word ("chickpeas" for "canned
  * chickpeas"), longest first, if no other ingredient's name has those words. The mention
  * found covers the whole shorter form, so its mark replaces all of it. Names a mark can't
- * hold (see canMark) are skipped, and so are phrases such as "the flour mixture" (see
- * dryPhrases), which name a mix of ingredients rather than the flour itself.
+ * hold (see canMark) are skipped, and so are phrases such as "the dry ingredients" (see
+ * dryPhrases). So is a mention, full or shorter, followed by the word "mixture" ("the
+ * pumpkin mixture", "the butter mixture" for "unsalted butter"): it names a mix made in an
+ * earlier step, not a use of the ingredient. The mention and "mixture" are both skipped, so
+ * no other name is found inside them. A name that itself ends in "mixture" ("spice
+ * mixture") is still found, as is "pumpkin mix" or "pumpkin mixtures".
  */
 function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   const byKey = new Map<string, MarkIngredient>()
@@ -182,6 +188,12 @@ function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
     const search = (candidate: Candidate) => {
       for (const range of places(candidate, text, lower, starts)) {
         if (taken.some((t) => overlaps(t, range))) continue
+        MIXTURE_AFTER.lastIndex = range.end
+        const mixture = MIXTURE_AFTER.exec(text)
+        if (mixture) {
+          taken.push({ start: range.start, end: range.end + mixture[0].length })
+          continue
+        }
         taken.push(range)
         found.set(candidate.key, [...(found.get(candidate.key) ?? []), range])
       }

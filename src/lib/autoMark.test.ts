@@ -284,6 +284,59 @@ describe('stepMentions', () => {
   })
 })
 
+describe('suggestMarks: "mixture" after a mention', () => {
+  const quickBread = ['Whisk the flour and salt.', 'Beat the pumpkin, sugar and oil.', 'Stir the flour mixture into the pumpkin mixture.']
+
+  it('does not count a mention followed by "mixture" as a use', () => {
+    const result = suggestMarks(quickBread, items('flour', 'salt', 'pumpkin', 'sugar', 'oil'))
+    expect(result.steps).toEqual([
+      'Whisk the {flour} and {salt}.',
+      'Beat the {pumpkin}, {sugar} and {oil}.',
+      'Stir the flour mixture into the pumpkin mixture.',
+    ])
+    expect(result.checks).toEqual([])
+    expect(marked(['egg'], 'Fold it into the EGG\n  Mixture.')).toBe('Fold it into the EGG\n  Mixture.')
+  })
+
+  it('leaves it out of stepMentions and plainMentions', () => {
+    const texts = ['Add the butter mixture to the pumpkin mixture.']
+    expect(stepMentions(texts, items('pumpkin', 'unsalted butter')).mentions).toEqual([[]])
+    expect([...plainMentions(texts, items('pumpkin', 'unsalted butter'))]).toEqual([])
+  })
+
+  it('skips a shorter form followed by "mixture" too', () => {
+    const result = suggestMarks(['Melt the unsalted butter.', 'Pour in the butter mixture.'], items('unsalted butter'))
+    expect(result.steps).toEqual(['Melt the {unsalted butter}.', 'Pour in the butter mixture.'])
+    expect(result.checks).toEqual([])
+  })
+
+  it('still finds a name that ends in "mixture", and finds no other name inside a skipped one', () => {
+    expect(marked(['spice mixture'], 'Add the spice mixture.')).toBe('Add the {spice mixture}.')
+    expect(marked(['Italian seasoning mixture', 'salt'], 'Add the italian seasoning mixture.')).toBe(
+      'Add the {Italian seasoning mixture}.',
+    )
+    // "mixture" alone would stand for "spice mixture", but not inside "the pumpkin mixture".
+    expect(marked(['pumpkin', 'spice mixture'], 'Stir the pumpkin mixture.')).toBe('Stir the pumpkin mixture.')
+  })
+
+  it('skips only the word "mixture", not "mixtures" or "mix"', () => {
+    expect(marked(['pumpkin'], 'Add the pumpkin mix.')).toBe('Add the {pumpkin} mix.')
+    expect(stepMentions(['Divide the pumpkin mixtures.'], items('pumpkin')).mentions).toEqual([
+      [{ key: 'pumpkin', mark: null }],
+    ])
+    expect(stepMentions(['Add the pumpkin mixturex.'], items('pumpkin')).mentions).toEqual([
+      [{ key: 'pumpkin', mark: null }],
+    ])
+  })
+
+  it('still counts a plain mention of the same ingredient in the step', () => {
+    expect(marked(['pumpkin'], 'Add the pumpkin to the egg mixture.')).toBe('Add the {pumpkin} to the egg mixture.')
+    expect(marked(['egg', 'sugar'], 'Beat the egg into the egg mixture, then add the sugar.')).toBe(
+      'Beat the {egg} into the egg mixture, then add the {sugar}.',
+    )
+  })
+})
+
 describe('suggestMarks: speed', () => {
   it('stays fast with many ingredients and many steps', () => {
     const names = Array.from({ length: 2000 }, (_, i) => `spice${i}`)

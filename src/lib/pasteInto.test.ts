@@ -157,6 +157,13 @@ describe('pasteSteps', () => {
     ])
   })
 
+  it('does not count an existing step\'s "the sugar mixture" as a use elsewhere', () => {
+    const start = form({ ingredients, steps: [{ id: 'one', text: 'Fold the flour mixture into the sugar mixture.' }] })
+    const result = ok(pasteSteps(start, 'Cream the butter and sugar.'))
+    expect(result.form.steps[1].text).toBe('Cream the {butter} and {sugar}.')
+    expect(result.checks).toEqual(["Ingredient marks were added to 1 step; check each step's preview."])
+  })
+
   it('escapes pasted braces', () => {
     expect(ok(pasteSteps(form({}), 'Write {done} on it.')).form.steps[0].text).toBe('Write {{done}} on it.')
   })
