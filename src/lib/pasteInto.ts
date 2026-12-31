@@ -2,6 +2,7 @@
 // rows one at a time. Lines are read the same way as a whole pasted recipe.
 
 import { marksReminder, plainMentions, suggestMarks } from './autoMark'
+import { listDryIngredients } from './dryIngredients'
 import { newIds } from './id'
 import {
   MAX_PASTE_LENGTH,
@@ -79,7 +80,9 @@ export function pasteIngredients(form: RecipeForm, text: string): PasteIntoResul
  * Adds steps pasted as numbered lines, paragraphs or one per line (see splitSteps), filling
  * blank steps first and then adding steps at the end. Marks are suggested for the form's
  * ingredients under the same rules as a pasted recipe; an ingredient another step already
- * marks or mentions counts as used more than once, so it isn't marked.
+ * marks or mentions counts as used more than once, so it isn't marked. A pasted step that
+ * refers to "the dry ingredients" gets them listed (see listDryIngredients), from any
+ * earlier step in the form.
  */
 export function pasteSteps(form: RecipeForm, text: string): PasteIntoResult {
   const error = textError(text, 'step')
@@ -100,14 +103,20 @@ export function pasteSteps(form: RecipeForm, text: string): PasteIntoResult {
     stepNumbers: places.map((place) => place + 1),
     usedElsewhere,
   })
+  // Any earlier step in the form, not just a pasted one, can hold the dry ingredients.
+  const allTexts = putAt(form.steps.map((step) => step.text), places, marked.steps)
+  const dry = listDryIngredients(allTexts, ingredients, {
+    only: new Set(places),
+    checked: new Set(marked.checked),
+  })
   const ids = newIds('step', texts.length, form.steps.map((step) => step.id))
-  const items = marked.steps.map((stepText, i) => ({ id: form.steps[places[i]]?.id ?? ids[i], text: stepText }))
-  const reminder = marksReminder(marked.markedSteps)
+  const items = places.map((place, i) => ({ id: form.steps[place]?.id ?? ids[i], text: dry.steps[place] }))
+  const reminder = marksReminder(marked.markedSteps + dry.newlyMarkedSteps)
   return {
     ok: true,
     form: { ...form, steps: putAt(form.steps, places, items) },
     first: places[0],
     message: counted(texts.length, 'step'),
-    checks: reminder ? [...marked.checks, reminder] : marked.checks,
+    checks: [...marked.checks, ...dry.checks, ...(reminder ? [reminder] : [])],
   }
 }

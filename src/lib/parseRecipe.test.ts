@@ -621,6 +621,69 @@ Cook the rice. Add the garnish: parsley.`)
   })
 })
 
+describe('dry ingredients lists', () => {
+  it('lists the dry ingredients from an earlier step, with their marks', () => {
+    const { form, checks } = parsed(`Spiced Squash Loaf
+Ingredients
+1 1/2 cups flour
+1 tsp baking soda
+1/2 tsp salt
+2 tsp cinnamon
+1 cup squash puree
+3/4 cup brown sugar
+2 eggs
+1/3 cup oil
+Steps
+1. Whisk together the flour, baking soda, salt and cinnamon in a bowl.
+2. In a second bowl, beat the squash puree, brown sugar, eggs and oil.
+3. Pour the dry ingredients into the second bowl and stir until just combined.`)
+    expect(steps(form)).toEqual([
+      'Whisk together the {flour}, {baking soda}, {salt} and {cinnamon} in a bowl.',
+      'In a second bowl, beat the {squash puree}, {brown sugar}, {eggs} and {oil}.',
+      'Pour the dry ingredients ({flour}, {baking soda}, {salt}, {cinnamon}) into the second bowl and stir until just combined.',
+    ])
+    expect(checks).toEqual([REMINDER(3)])
+  })
+
+  it('lists an unmarked dry ingredient by name, with only the check it already has', () => {
+    const { form, checks } = parsed(`Oat Drop Biscuits
+Ingredients
+1 cup oat flour
+1 tsp baking powder
+1 tsp salt
+1/2 cup milk
+Steps
+1. Stir the oat flour, baking powder and a pinch of the salt together.
+2. Pour in the milk, then fold in the dry ingredients.`)
+    expect(steps(form)).toEqual([
+      'Stir the {oat flour}, {baking powder} and a pinch of the salt together.',
+      'Pour in the {milk}, then fold in the dry ingredients ({oat flour}, {baking powder}, salt).',
+    ])
+    expect(checks).toEqual([
+      'Step 1 may use only part of the salt: mark it like {salt: ½ tsp}, or {salt} if it uses all of it.',
+      REMINDER(2),
+    ])
+  })
+
+  it('falls back to unmentioned dry ingredients, which then count as mentioned', () => {
+    const { form, checks } = parsed(`Plain Griddle Cakes
+Ingredients
+1 cup flour
+2 tsp baking powder
+1 pinch salt
+1 cup milk
+1 egg
+Steps
+1. Beat the milk and egg together.
+2. Stir in the dry ingredients until no streaks remain.`)
+    expect(steps(form)).toEqual([
+      'Beat the {milk} and {egg} together.',
+      'Stir in the dry ingredients ({flour}, {baking powder}, {salt}) until no streaks remain.',
+    ])
+    expect(checks).toEqual([REMINDER(2)])
+  })
+})
+
 describe('things to check', () => {
   it('lists lines that could not be read as ingredients', () => {
     const { form, checks } = parsed(`Pancakes

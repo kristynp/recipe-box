@@ -32,6 +32,7 @@
 
 import { FRACTION_GLYPHS } from './amount'
 import { marksReminder, suggestMarks } from './autoMark'
+import { listDryIngredients } from './dryIngredients'
 import { cleanTime, dropChrome, joinLabels, readLabel } from './cardLines'
 import { newIds } from './id'
 import { parseIngredientLine, stripListMark } from './ingredientLine'
@@ -393,8 +394,9 @@ export function parseRecipe(pasted: string): ParseResult {
   const unreadable = new Set(read.unreadable)
   const markable = read.rows.filter((row) => !unreadable.has(row.name))
   const marked = suggestMarks(splitSteps(stepLines), markable)
-  const stepIds = newIds('step', marked.steps.length)
-  const steps: StepRow[] = marked.steps.map((text, i) => ({ id: stepIds[i], text }))
+  const dry = listDryIngredients(marked.steps, markable, { checked: new Set(marked.checked) })
+  const stepIds = newIds('step', dry.steps.length)
+  const steps: StepRow[] = dry.steps.map((text, i) => ({ id: stepIds[i], text }))
 
   if (ingredients.length === 0 && steps.length === 0) {
     return {
@@ -409,9 +411,10 @@ export function parseRecipe(pasted: string): ParseResult {
   if (ingredients.length === 0) checks.push('No ingredients found.')
   if (steps.length === 0) checks.push('No steps found.')
   else {
-    checks.push(...marked.checks)
-    if (marked.unmentioned.length > 0) checks.push(`No step mentions: ${marked.unmentioned.join(', ')}.`)
-    const reminder = marksReminder(marked.markedSteps)
+    checks.push(...marked.checks, ...dry.checks)
+    const unmentioned = marked.unmentioned.filter((name) => !dry.listed.includes(name))
+    if (unmentioned.length > 0) checks.push(`No step mentions: ${unmentioned.join(', ')}.`)
+    const reminder = marksReminder(marked.markedSteps + dry.newlyMarkedSteps)
     if (reminder) checks.push(reminder)
   }
 
