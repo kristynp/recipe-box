@@ -176,6 +176,49 @@ describe('parseIngredientLine', () => {
     })
   })
 
+  it('keeps describing words split by a comma in the name', () => {
+    expect(read('1 1/2 lb boneless, skinless chicken breasts')).toEqual({
+      amount: '1½',
+      unit: 'lb',
+      name: 'boneless skinless chicken breasts',
+      note: '',
+    })
+    expect(read('4 boneless, skinless chicken thighs, cut into cubes')).toEqual({
+      amount: '4',
+      unit: '',
+      name: 'boneless skinless chicken thighs',
+      note: 'cut into cubes',
+    })
+    expect(read('1 lb peeled, deveined shrimp')).toMatchObject({ unit: 'lb', name: 'peeled deveined shrimp', note: '' })
+    expect(read('2 cups cooked, shredded chicken')).toMatchObject({ unit: 'cups', name: 'cooked shredded chicken', note: '' })
+    expect(read('3 large, ripe tomatoes, cored')).toEqual({ amount: '3', unit: '', name: 'large ripe tomatoes', note: 'cored' })
+    expect(read('3 Large, Ripe, red tomatoes')).toMatchObject({ name: 'Large Ripe red tomatoes', note: '' })
+    expect(read('2 Bone-In, skin-on chicken thighs')).toMatchObject({ name: 'Bone-In skin-on chicken thighs' })
+    expect(read('1 lb peeled and deveined, tail-on shrimp')).toMatchObject({
+      name: 'peeled and deveined tail-on shrimp',
+      note: '',
+    })
+  })
+
+  it('still ends the name at a comma after the food or before a single word', () => {
+    expect(read('1 onion, chopped')).toEqual({ amount: '1', unit: '', name: 'onion', note: 'chopped' })
+    expect(read('2 cups flour, sifted')).toEqual({ amount: '2', unit: 'cups', name: 'flour', note: 'sifted' })
+    expect(read('salt, to taste')).toEqual({ amount: '', unit: '', name: 'salt', note: 'to taste' })
+    expect(read('1 (15 oz) can chickpeas, drained')).toEqual({
+      amount: '1',
+      unit: 'can',
+      name: 'chickpeas',
+      note: '15 oz, drained',
+    })
+    expect(read('2 red onions, thinly sliced')).toMatchObject({ name: 'red onions', note: 'thinly sliced' })
+    expect(read('1 cup chopped, divided')).toMatchObject({ name: 'chopped', note: 'divided' })
+    expect(read('1 cup chopped, plus more for garnish')).toMatchObject({ name: 'chopped', note: 'plus more for garnish' })
+    expect(read('2 cups diced, at room temperature')).toMatchObject({ name: 'diced', note: 'at room temperature' })
+    expect(read('1 cup chopped,')).toMatchObject({ name: 'chopped', note: '' })
+    expect(read('2 large (about 1 lb), ripe tomatoes')).toMatchObject({ name: 'large', note: 'about 1 lb, ripe tomatoes' })
+    expect(read('1 cup fresh basil (packed, torn), chopped')).toMatchObject({ name: 'fresh basil', note: 'packed, torn, chopped' })
+  })
+
   it('reads an empty line as unreadable', () => {
     expect(parseIngredientLine('  -  ').readable).toBe(false)
   })

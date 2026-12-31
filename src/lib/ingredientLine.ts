@@ -49,6 +49,47 @@ function wordCount(text: string): number {
   return text.split(/\s+/).filter(Boolean).length
 }
 
+// Describing words that can come before the food, split off by a comma that doesn't end the
+// name: "boneless, skinless chicken breasts", "3 large, ripe tomatoes".
+const DESCRIPTORS = new Set([
+  'boneless', 'skinless', 'bone-in', 'skin-on', 'skinned', 'deboned', 'peeled', 'deveined',
+  'pitted', 'seedless', 'seeded', 'unsalted', 'salted', 'unsweetened', 'sweetened',
+  'large', 'extra-large', 'medium', 'small', 'ripe', 'fresh', 'firm', 'extra-firm',
+  'lean', 'extra-lean', 'raw', 'cooked', 'uncooked', 'frozen', 'thawed', 'dried', 'whole',
+  'shelled', 'toasted', 'roasted', 'hulled', 'chopped', 'diced', 'minced', 'sliced',
+  'shredded', 'grated', 'thick-cut', 'thin-cut', 'thinly', 'finely', 'coarsely', 'and',
+])
+
+function onlyDescriptors(text: string): boolean {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  return words.length > 0 && words.every((word) => DESCRIPTORS.has(word))
+}
+
+// Words that start a note rather than the rest of the name: "chopped, plus more for garnish".
+const NOTE_START = /^\s*(?:plus|divided|for|or|to taste|as needed|about|at room temperature|if|such as)\b/i
+
+function joinsName(before: string, after: string): boolean {
+  return onlyDescriptors(before) && wordCount(after) > 1 && !NOTE_START.test(after)
+}
+
+/**
+ * Splits the text after the unit at the comma that ends the name: the first comma outside
+ * parentheses, skipping a comma when everything before it is describing words and more
+ * than one word follows it that doesn't start a note ("boneless, skinless chicken", but
+ * not "chopped, plus more"). A skipped comma is replaced by a space.
+ */
+function splitAtNameComma(rest: string): { name: string; afterComma: string } {
+  const masked = rest.replace(PARENTHESES, (inside) => ' '.repeat(inside.length))
+  let text = rest
+  let comma = masked.indexOf(',')
+  while (comma !== -1 && joinsName(text.slice(0, comma), text.slice(comma + 1))) {
+    text = `${text.slice(0, comma)} ${text.slice(comma + 1)}`
+    comma = masked.indexOf(',', comma + 1)
+  }
+  if (comma === -1) return { name: text, afterComma: '' }
+  return { name: text.slice(0, comma), afterComma: text.slice(comma + 1).trim() }
+}
+
 function unreadable(line: string): IngredientLine {
   return { amount: '', unit: '', name: line, note: '', readable: false }
 }
@@ -63,7 +104,11 @@ function unreadable(line: string): IngredientLine {
  *   still the unit;
  *   "1/2-inch" reads as "1/2 inch", and "piece" or "piece of" after "inch" is dropped;
  * - name: the rest, up to the first comma outside parentheses, without anything in
- *   parentheses. An alternative such as "or sub 3 tsp loose tea" or "or 2 tbsp oil" goes to
+ *   parentheses. A comma that only follows describing words in front of the food
+ *   ("boneless, skinless chicken breasts", "3 large, ripe tomatoes, cored") doesn't end
+ *   the name when more than one word follows it and they don't start a note ("plus",
+ *   "divided", "for", ...); it is replaced by a space and the name goes on to the next
+ *   comma. An alternative such as "or sub 3 tsp loose tea" or "or 2 tbsp oil" goes to
  *   the note ("fresh or frozen peas" stays whole);
  * - note: the size, the text in the name's parentheses, the alternative, and the text after
  *   the comma as written, joined with commas. A name ending in "to taste" or "as needed"
@@ -110,10 +155,9 @@ export function parseIngredientLine(line: string): IngredientLine {
     }
   }
 
-  // The name ends at the first comma outside parentheses; the rest is kept as written.
-  const comma = rest.replace(PARENTHESES, (inside) => ' '.repeat(inside.length)).indexOf(',')
-  let name = comma === -1 ? rest : rest.slice(0, comma)
-  const afterComma = comma === -1 ? '' : rest.slice(comma + 1).trim()
+  const split = splitAtNameComma(rest)
+  let name = split.name
+  const afterComma = split.afterComma
   const alternative = ALTERNATIVE.exec(name)
   const or = alternative ? name.slice(alternative.index).trim() : ''
   if (alternative) name = name.slice(0, alternative.index)
