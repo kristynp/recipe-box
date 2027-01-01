@@ -684,6 +684,53 @@ Steps
   })
 })
 
+describe('wet ingredients lists', () => {
+  it('lists both groups in a step that stirs the dry ingredients into the wet ones', () => {
+    const { form, checks } = parsed(`Lemon Yogurt Snack Cake
+Ingredients
+1 1/2 cups flour
+2 tsp baking powder
+1/4 tsp salt
+2 eggs
+1/2 cup plain yogurt
+1/3 cup oil
+3/4 cup sugar
+1 tbsp lemon zest
+Steps
+1. Whisk the flour, baking powder and salt in a small bowl.
+2. In a large bowl, whisk the eggs, yogurt, oil and sugar until smooth.
+3. Stir the dry ingredients into the wet ingredients, then fold in the lemon zest.
+4. Spread in a square pan and bake for 30 minutes.`)
+    expect(steps(form)).toEqual([
+      'Whisk the {flour}, {baking powder} and {salt} in a small bowl.',
+      'In a large bowl, whisk the {eggs}, {plain yogurt}, {oil} and {sugar} until smooth.',
+      'Stir the dry ingredients ({flour}, {baking powder}, {salt}) into the wet ingredients ({eggs}, {plain yogurt}, {oil}, {sugar}), then fold in the {lemon zest}.',
+      'Spread in a square pan and bake for 30 minutes.',
+    ])
+    expect(checks).toEqual([REMINDER(3)])
+  })
+
+  it('falls back to unmentioned wet ingredients for "the wet mixture"', () => {
+    const { form, checks } = parsed(`Oat Skillet Cakes
+Ingredients
+1 cup oat flour
+1 tsp baking soda
+1 cup buttermilk
+1 egg
+2 tbsp melted butter
+Steps
+1. Sift the oat flour and baking soda into a bowl.
+2. Make a well and pour in the wet mixture.
+3. Cook spoonfuls on a hot griddle.`)
+    expect(steps(form)).toEqual([
+      'Sift the {oat flour} and {baking soda} into a bowl.',
+      'Make a well and pour in the wet mixture ({buttermilk}, {egg}, {melted butter}).',
+      'Cook spoonfuls on a hot griddle.',
+    ])
+    expect(checks).toEqual([REMINDER(2)])
+  })
+})
+
 describe('"mixture" after an ingredient', () => {
   it('marks the wet step and lists the dry ingredients in a quick bread', () => {
     const { form, checks } = parsed(`Maple Pumpkin Loaf

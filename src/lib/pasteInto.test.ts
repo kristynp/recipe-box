@@ -104,6 +104,32 @@ describe('pasteSteps', () => {
     ])
   })
 
+  it('lists the dry and wet ingredients from steps already in the form', () => {
+    const start = form({
+      ingredients: [
+        ...ingredients,
+        { id: 'n', amount: '1', unit: 'tsp', name: 'salt', note: '' },
+        { id: 'e', amount: '2', unit: '', name: 'eggs', note: '' },
+        { id: 'm', amount: '1', unit: 'cup', name: 'milk', note: '' },
+      ],
+      steps: [
+        { id: 'one', text: 'Whisk the {flour} and {salt}.' },
+        { id: 'two', text: 'Beat the {butter}, {sugar}, {eggs} and a splash of milk.' },
+      ],
+    })
+    const result = ok(pasteSteps(start, 'Stir the dry ingredients into the wet ingredients.\nAdd the remaining wet mixture.'))
+    expect(result.form.steps.map((step) => step.text)).toEqual([
+      'Whisk the {flour} and {salt}.',
+      'Beat the {butter}, {sugar}, {eggs} and a splash of milk.',
+      'Stir the dry ingredients ({flour}, {salt}) into the wet ingredients ({butter}, {sugar}, {eggs}, milk).',
+      'Add the remaining wet mixture.',
+    ])
+    expect(result.checks).toEqual([
+      'Step 3 lists the wet ingredients: add the amount of milk, like {milk: ½ cup}.',
+      "Ingredient marks were added to 1 step; check each step's preview.",
+    ])
+  })
+
   it('reads paragraphs and one step per line', () => {
     expect(ok(pasteSteps(form({}), 'Mix it\nwell.\n\nBake it.')).form.steps.map((s) => s.text)).toEqual([
       'Mix it well.',

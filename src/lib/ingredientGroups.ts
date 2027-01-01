@@ -1,16 +1,17 @@
-// Listing the dry ingredients in a pasted step that only refers to them: "Add the dry
-// ingredients to the pumpkin mixture" becomes "Add the dry ingredients ({flour}, {baking
-// soda}, {salt}, {cinnamon}) to the pumpkin mixture", so the step shows their amounts.
+// Listing the dry or wet ingredients in a pasted step that only refers to them: "Add the
+// dry ingredients to the pumpkin mixture" becomes "Add the dry ingredients ({flour},
+// {baking soda}, {salt}, {cinnamon}) to the pumpkin mixture", so the step shows their
+// amounts. "The wet ingredients" and "the wet mixture" work the same way.
 //
 // Runs on steps that suggestMarks has already marked (pasted braces already escaped). An
 // amount is only shown when it is known to be right: a group ingredient that wasn't marked
 // is written as its plain name, with a check that says how to add its amount.
 
 import { partExample, stepMentions, type MarkIngredient, type StepMention } from './autoMark'
-import { dryPhrases } from './dryPhrase'
+import { groupPhrases, type GroupKind, type GroupPhrase } from './groupPhrase'
 import { normalizeName } from './stepMarks'
 
-export type DryKind = 'dry' | 'wet' | 'neutral'
+export type IngredientKind = GroupKind | 'neutral'
 
 /** Names that are dry whatever their other words: "baking soda", not "soda". */
 const DRY_PHRASES = [
@@ -90,7 +91,7 @@ const WET_WORDS = new Set([
  * and "garlic powder" dry), then any word, wet before dry. Spice words don't count in
  * "fresh ginger" or "garlic cloves".
  */
-export function classifyIngredient(name: string): DryKind {
+export function classifyIngredient(name: string): IngredientKind {
   const words = normalizeName(name).match(/[\p{L}\p{N}]+/gu) ?? []
   if (words.length === 0) return 'neutral'
   const padded = ` ${words.join(' ')} `
@@ -103,7 +104,7 @@ export function classifyIngredient(name: string): DryKind {
   return words.some(isDry) ? 'dry' : 'neutral'
 }
 
-export type DryOptions = {
+export type GroupOptions = {
   /** The number each step is shown with, for messages; by default 1, 2, 3 and so on. */
   stepNumbers?: readonly number[]
   /** The indexes of the steps that may get a list (the pasted ones); by default all. */
@@ -116,7 +117,7 @@ export type DryOptions = {
   checked?: ReadonlySet<string>
 }
 
-export type DryResult = {
+export type GroupResult = {
   /** The steps, with lists added. */
   steps: string[]
   /** Group ingredients listed without an amount, with how to add it. */
@@ -136,48 +137,55 @@ const DIVIDED = /\b(?:divided|separated)\b/i
 const PART_BEFORE =
   /(?<![\p{L}\p{N}])(?:half|(?:a|one)[\s-]+(?:third|quarter|fourth)|(?:two|three)[\s-]+(?:thirds|quarters)|\d+\s*\/\s*\d+|[½⅓⅔¼¾]|some|remaining|rest|part|portion)(?:\s+of)?\s*$/iu
 
+const KINDS: readonly GroupKind[] = ['dry', 'wet']
+
 /**
  * Adds a list of the dry ingredients after the first "dry ingredients", "dry mixture" or
- * "flour mixture" in each step (see dryPhrases), unless the phrase is already followed by
- * "(" or ":", or the step already uses one of the group's ingredients. Each group is
- * listed only in the first step that refers to it ("half the dry ingredients"), so a
- * later "the remaining dry ingredients" never shows the full amounts a second time. A
- * step whose phrase comes right after a part word ("half the dry ingredients", see
- * PART_BEFORE) gets no list either, as full amounts would mislead, but it still counts as
- * the first step to refer to the group.
+ * "flour mixture" in each step, and a list of the wet ingredients after the first "wet
+ * ingredients" or "wet mixture" (see groupPhrases), so "Stir the dry ingredients into the
+ * wet ingredients" gets both. A phrase gets no list if it is already followed by "(" or
+ * ":", or if the step already uses one of the group's ingredients. Each group is listed
+ * only in the first step that refers to it ("half the dry ingredients"), so a later "the
+ * remaining dry ingredients" never shows the full amounts a second time. A step whose
+ * phrase comes right after a part word ("half the dry ingredients", see PART_BEFORE) gets
+ * no list either, as full amounts would mislead, but it still counts as the first step to
+ * refer to the group.
  *
- * The group is every ingredient used (marked or mentioned) in the nearest earlier step
- * that uses at least two dry ingredients and no wet ones (see classifyIngredient), in step
- * order. Each is written as that step's mark, copied as is, or as its plain name with a
- * check if it wasn't marked. With no such step, the group is the dry ingredients no earlier
- * step uses, in ingredient order, if there are at least two; each is marked in full, or
- * written as its plain name with a check if it is divided or a later step uses it too.
+ * A group is every ingredient used (marked or mentioned) in the nearest earlier step that
+ * uses at least two ingredients of its kind and none of the other kind (see
+ * classifyIngredient), in step order, so a sugar whisked with the flour or beaten with the
+ * eggs is included. Each is written as that step's mark, copied as is, or as its plain name
+ * with a check if it wasn't marked. With no such step, the group is the ingredients of its
+ * kind no earlier step uses, in ingredient order, if there are at least two; each is marked
+ * in full, or written as its plain name with a check if it is divided or a later step uses
+ * it too.
  */
-export function listDryIngredients(
+export function listIngredientGroups(
   steps: readonly string[],
   ingredients: readonly MarkIngredient[],
-  options: DryOptions = {},
-): DryResult {
+  options: GroupOptions = {},
+): GroupResult {
   const numberOf = (i: number) => options.stepNumbers?.[i] ?? i + 1
   const { byKey, mentions } = stepMentions(steps, ingredients)
   const kindOf = (key: string) => classifyIngredient(byKey.get(key)?.name ?? '')
-  const isGroupStep = (used: readonly StepMention[]) => {
+  const isGroupStep = (kind: GroupKind, used: readonly StepMention[]) => {
     const kinds = used.map(({ key }) => kindOf(key))
-    return kinds.filter((kind) => kind === 'dry').length >= 2 && !kinds.includes('wet')
+    const other: GroupKind = kind === 'dry' ? 'wet' : 'dry'
+    return kinds.filter((k) => k === kind).length >= 2 && !kinds.includes(other)
   }
 
   /**
-   * The group for step i: which group it is (the group step's index, or -1 for the
-   * fallback) and each ingredient's key and mark (null if it is written as its name).
+   * The group of `kind` for step i: which group it is (the group step's index, or -1 for
+   * the fallback) and each ingredient's key and mark (null if it is written as its name).
    */
-  function groupFor(i: number): { id: number; items: StepMention[] } | null {
+  function groupFor(kind: GroupKind, i: number): { id: number; items: StepMention[] } | null {
     for (let j = i - 1; j >= 0; j--) {
-      if (isGroupStep(mentions[j])) return { id: j, items: mentions[j] }
+      if (isGroupStep(kind, mentions[j])) return { id: j, items: mentions[j] }
     }
     const earlier = new Set(mentions.slice(0, i).flatMap((used) => used.map(({ key }) => key)))
     const later = new Set(mentions.slice(i + 1).flatMap((used) => used.map(({ key }) => key)))
     const fallback = [...byKey].flatMap(([key, { name, note }]) => {
-      if (kindOf(key) !== 'dry' || earlier.has(key)) return []
+      if (kindOf(key) !== kind || earlier.has(key)) return []
       const full = !DIVIDED.test(note) && !later.has(key)
       return [{ key, mark: full ? `{${name}}` : null }]
     })
@@ -187,18 +195,20 @@ export function listDryIngredients(
   const checks: string[] = []
   const listed = new Set<string>()
   let newlyMarkedSteps = 0
-  // Groups some step already refers to, by id (see groupFor).
-  const referred = new Set<number>()
-  const result = steps.map((text, i) => {
-    const [phrase] = dryPhrases(text)
-    const group = phrase ? groupFor(i) : null
-    if (!phrase || !group) return text
-    const first = !referred.has(group.id)
-    referred.add(group.id)
-    if (!first || (options.only && !options.only.has(i))) return text
-    if (/^\s*[(:]/.test(text.slice(phrase.end)) || PART_BEFORE.test(text.slice(0, phrase.start))) return text
+  // Groups some step already refers to, by kind and id (see groupFor).
+  const referred = new Set<string>()
+
+  /** The list to put after `phrase` in step i, or null if it gets none. */
+  function listFor(phrase: GroupPhrase, text: string, i: number): string | null {
+    const group = groupFor(phrase.kind, i)
+    if (!group) return null
+    const id = `${phrase.kind} ${group.id}`
+    const first = !referred.has(id)
+    referred.add(id)
+    if (!first || (options.only && !options.only.has(i))) return null
+    if (/^\s*[(:]/.test(text.slice(phrase.end)) || PART_BEFORE.test(text.slice(0, phrase.start))) return null
     const own = new Set(mentions[i].map(({ key }) => key))
-    if (group.items.some(({ key }) => own.has(key))) return text
+    if (group.items.some(({ key }) => own.has(key))) return null
 
     const items = group.items.map(({ key, mark }) => {
       const ingredient = byKey.get(key)
@@ -212,8 +222,26 @@ export function listDryIngredients(
       )
       return ingredient.name
     })
+    return ` (${items.join(', ')})`
+  }
+
+  const result = steps.map((text, i) => {
+    const all = groupPhrases(text)
+    // The first phrase of each kind, in the order they appear.
+    const firsts = KINDS.flatMap((kind) => all.filter((phrase) => phrase.kind === kind).slice(0, 1)).sort(
+      (a, b) => a.start - b.start,
+    )
+    let out = ''
+    let at = 0
+    for (const phrase of firsts) {
+      const list = listFor(phrase, text, i)
+      if (list === null) continue
+      out += text.slice(at, phrase.end) + list
+      at = phrase.end
+    }
+    if (at === 0) return text
     if (mentions[i].every(({ mark }) => mark === null)) newlyMarkedSteps++
-    return `${text.slice(0, phrase.end)} (${items.join(', ')})${text.slice(phrase.end)}`
+    return out + text.slice(at)
   })
   return { steps: result, checks, newlyMarkedSteps, listed: [...listed] }
 }

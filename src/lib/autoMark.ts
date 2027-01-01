@@ -6,7 +6,7 @@
 // A mention is marked only when it clearly uses all of the ingredient; any other mention
 // is left unmarked and listed as a thing to check.
 
-import { dryPhrases } from './dryPhrase'
+import { groupPhrases } from './groupPhrase'
 import { looksLikeFullUse } from './fullUse'
 import { canMark, markSpans, normalizeName } from './stepMarks'
 import { singularUnit } from './units'
@@ -105,12 +105,12 @@ const JOINING_WORDS = new Set(['and', 'or', 'of', 'with', 'in', 'for', 'to', 'th
  * stick" for "3-inch cinnamon stick") or its last word ("chickpeas" for "canned
  * chickpeas"), longest first, if no other ingredient's name has those words. The mention
  * found covers the whole shorter form, so its mark replaces all of it. Names a mark can't
- * hold (see canMark) are skipped, and so are phrases such as "the dry ingredients" (see
- * dryPhrases). So is a mention, full or shorter, followed by the word "mixture" ("the
- * pumpkin mixture", "the butter mixture" for "unsalted butter"): it names a mix made in an
- * earlier step, not a use of the ingredient. The mention and "mixture" are both skipped, so
- * no other name is found inside them. A name that itself ends in "mixture" ("spice
- * mixture") is still found, as is "pumpkin mix" or "pumpkin mixtures".
+ * hold (see canMark) are skipped, and so are phrases such as "the dry ingredients" or "the
+ * wet mixture" (see groupPhrases). So is a mention, full or shorter, followed by the word
+ * "mixture" ("the pumpkin mixture", "the butter mixture" for "unsalted butter"): it names
+ * a mix made in an earlier step, not a use of the ingredient. The mention and "mixture"
+ * are both skipped, so no other name is found inside them. A name that itself ends in
+ * "mixture" ("spice mixture") is still found, as is "pumpkin mix" or "pumpkin mixtures".
  */
 function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   const byKey = new Map<string, MarkIngredient>()
@@ -183,7 +183,7 @@ function makeFinder(ingredients: readonly MarkIngredient[]): Finder {
   function mentions(text: string): Map<string, Range[]> {
     const lower = text.toLowerCase()
     const starts = wordStarts(lower)
-    const taken: Range[] = [...braceSpans(text), ...dryPhrases(text)]
+    const taken: Range[] = [...braceSpans(text), ...groupPhrases(text)]
     const found = new Map<string, Range[]>()
     const search = (candidate: Candidate) => {
       for (const range of places(candidate, text, lower, starts)) {

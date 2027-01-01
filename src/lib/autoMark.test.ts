@@ -282,6 +282,12 @@ describe('stepMentions', () => {
     expect(stepMentions(['Stir in the flour mixture.'], items('flour')).mentions).toEqual([[]])
     expect(marked(['flour'], 'Add the Flour  Mixture.')).toBe('Add the Flour  Mixture.')
   })
+
+  it('does not find a name inside "the wet ingredients" or "the wet mixture"', () => {
+    const texts = ['Stir in the wet mixture.', 'Pour in the Wet  Ingredients.']
+    expect(stepMentions(texts, items('spice mixture', 'ingredients')).mentions).toEqual([[], []])
+    expect(marked(['spice mixture'], 'Add the wet mixture.')).toBe('Add the wet mixture.')
+  })
 })
 
 describe('suggestMarks: "mixture" after a mention', () => {
