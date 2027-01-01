@@ -2,6 +2,7 @@
 
 import { formatAmount, type Amount } from './amount'
 import type { RecipePhoto } from './recipePhoto'
+import type { JsonObject } from './unknownFields'
 
 export type Ingredient = {
   id: string
@@ -12,12 +13,16 @@ export type Ingredient = {
   name: string
   /** "finely chopped", "to taste"; shown in the ingredient list, never in step text. */
   note: string
+  /** Fields a newer app version saved on this ingredient, kept as they were (see unknownFields.ts). */
+  unknownFields?: JsonObject
 }
 
 export type Step = {
   id: string
   /** Step text with ingredient marks, such as "Whisk {flour} and {sugar: 1/2 cup}". */
   text: string
+  /** Fields a newer app version saved on this step, kept as they were. */
+  unknownFields?: JsonObject
 }
 
 /** Which list a recipe is in: an idea not yet made, or one that is tried and true. */
@@ -25,6 +30,13 @@ export type RecipeStatus = 'idea' | 'tried'
 
 /** A recipe's type (Meals, Desserts or Beverages), the group it is listed under within its section. */
 export type Course = 'meal' | 'dessert' | 'beverage'
+
+/**
+ * A status or course a newer app version saved that this one doesn't know (a later 'snack'
+ * course, say). The recipe shows the default instead; the saved value is written back
+ * unless the field is changed here.
+ */
+export type UnknownValues = { status?: string; course?: string }
 
 export type Recipe = {
   id: string
@@ -47,6 +59,9 @@ export type Recipe = {
    * metadata, not a calendar date: it picks the main copy when two devices changed a recipe.
    */
   updatedAt: string
+  /** Top-level fields a newer app version saved, kept as they were and written back on save. */
+  unknownFields?: JsonObject
+  unknownValues?: UnknownValues
 }
 
 /**

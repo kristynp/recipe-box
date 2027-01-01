@@ -2,7 +2,7 @@
 // recipes/<id>.json, holding the recipe plus a format version.
 
 import type { Recipe } from './recipe'
-import { sanitizeRecipe } from './storage'
+import { cleanRecipe, recipeToJson, sanitizeRecipe } from './storage'
 
 export const RECIPES_DIR = 'recipes'
 export const FILE_VERSION = 1
@@ -25,10 +25,16 @@ export function idFromFileName(name: string): string | null {
   return match && isSyncableId(match[1]) ? match[1] : null
 }
 
-/** The file text for a recipe: its cleaned fields and the format version, two-space indented. */
+/**
+ * The file text for a recipe: the format version, then its cleaned fields (and any kept
+ * from a newer version), two-space indented.
+ */
 export function recipeFileText(recipe: Recipe): string {
-  const clean = sanitizeRecipe(recipe) ?? recipe
-  return `${JSON.stringify({ version: FILE_VERSION, ...clean }, null, 2)}\n`
+  // Cleaning, then turning the recipe back into JSON, also normalizes kept fields from
+  // memory: their keys are sorted and anything unsafe or not JSON is dropped. "version"
+  // belongs to the file, so a recipe can't carry its own.
+  const { version: _version, ...json } = recipeToJson(cleanRecipe(recipe) ?? recipe)
+  return `${JSON.stringify({ version: FILE_VERSION, ...json }, null, 2)}\n`
 }
 
 /**
@@ -43,11 +49,16 @@ export function parseRecipeFile(text: string, id: string): Recipe | null {
     return null
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
-  return sanitizeRecipe({ ...raw, id })
+  // The file's format version isn't part of the recipe, so it isn't kept as a field.
+  const { version: _version, ...fields } = raw as Record<string, unknown>
+  return sanitizeRecipe({ ...fields, id })
 }
 
-/** True if two recipes say the same thing; when each was saved doesn't count. */
+/**
+ * True if two recipes say the same thing; when each was saved doesn't count, and neither
+ * does the order of fields kept from a newer version (cleaning sorts their keys).
+ */
 export function sameRecipe(a: Recipe, b: Recipe): boolean {
-  const content = (r: Recipe) => JSON.stringify({ ...(sanitizeRecipe(r) ?? r), updatedAt: '' })
+  const content = (r: Recipe) => JSON.stringify({ ...recipeToJson(cleanRecipe(r) ?? r), updatedAt: '' })
   return content(a) === content(b)
 }

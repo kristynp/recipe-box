@@ -8,6 +8,7 @@ import {
   recipePath,
   sameRecipe,
 } from './recipeFiles'
+import { loadState, recipeToJson, STORAGE_KEY } from './storage'
 
 const RECIPE: Recipe = {
   id: 'recipe-abc',
@@ -146,5 +147,52 @@ describe('sameRecipe', () => {
     expect(sameRecipe({ ...RECIPE, photo: commons }, { ...RECIPE, photo: own })).toBe(false)
     expect(sameRecipe({ ...RECIPE, photo: own }, { ...RECIPE, photo: { ...own } })).toBe(true)
     expect(sameRecipe(RECIPE, { ...RECIPE, photo: own })).toBe(false)
+  })
+})
+
+describe('fields from a newer version', () => {
+  const NEWER = {
+    ...RECIPE,
+    rating: 4,
+    ingredients: [{ ...RECIPE.ingredients[0], grams: 60 }],
+    steps: [{ ...RECIPE.steps[0], timerMinutes: 3 }],
+  }
+
+  it('keeps them from storage into the file, and from the file back', () => {
+    const storage = new Map<string, string>()
+    const store = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v) }
+    store.setItem(STORAGE_KEY, JSON.stringify({ recipes: [NEWER] }))
+    const [recipe] = loadState(store).recipes
+    const text = recipeFileText(recipe)
+    expect(JSON.parse(text)).toEqual({ version: 1, ...NEWER })
+    const back = parseRecipeFile(text, 'recipe-abc')
+    expect(back).toEqual(recipe)
+    expect(back && recipeToJson(back)).toEqual(NEWER)
+  })
+
+  it('keeps a status or course it does not know in the file', () => {
+    const text = recipeFileText(parseRecipeFile(JSON.stringify({ ...RECIPE, course: 'snack' }), 'recipe-abc') as Recipe)
+    expect(JSON.parse(text)).toMatchObject({ course: 'snack' })
+  })
+
+  it("doesn't keep the file's version as a field, and never writes a recipe's own", () => {
+    const fromFile = parseRecipeFile(JSON.stringify({ version: 7, ...RECIPE }), 'recipe-abc')
+    expect(fromFile).toEqual(RECIPE)
+    const withVersion: Recipe = { ...RECIPE, unknownFields: { version: 9 } }
+    expect(JSON.parse(recipeFileText(withVersion))).toMatchObject({ version: 1 })
+  })
+
+  it('treats the same fields in another order as the same recipe', () => {
+    const a = parseRecipeFile(JSON.stringify({ ...RECIPE, rating: 4, cuisine: { name: 'Thai', spicy: true } }), 'recipe-abc') as Recipe
+    const b = parseRecipeFile(JSON.stringify({ cuisine: { spicy: true, name: 'Thai' }, rating: 4, ...RECIPE }), 'recipe-abc') as Recipe
+    expect(sameRecipe(a, b)).toBe(true)
+    expect(recipeFileText(a)).toBe(recipeFileText(b))
+  })
+
+  it('notices a change to a kept field', () => {
+    const a: Recipe = { ...RECIPE, unknownFields: { rating: 4 } }
+    expect(sameRecipe(a, { ...RECIPE, unknownFields: { rating: 5 } })).toBe(false)
+    expect(sameRecipe(a, RECIPE)).toBe(false)
+    expect(sameRecipe({ ...RECIPE, unknownValues: { course: 'snack' } }, RECIPE)).toBe(false)
   })
 })

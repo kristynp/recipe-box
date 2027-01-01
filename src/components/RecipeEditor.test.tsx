@@ -161,6 +161,25 @@ describe('editing a recipe', () => {
     expect(field('Step 2')).toHaveValue('Spread {Butter: 1/2 tbsp} on each slice of {bread}.')
   })
 
+  it('keeps fields saved by a newer version when an edit is saved', async () => {
+    const user = userEvent.setup()
+    const newer = {
+      ...TOAST,
+      course: 'snack',
+      rating: 4,
+      ingredients: [{ ...TOAST.ingredients[0], grams: 60 }, ...TOAST.ingredients.slice(1)],
+      steps: [{ ...TOAST.steps[0], timerMinutes: 3 }, ...TOAST.steps.slice(1)],
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recipes: [newer] }))
+    openAt('#/recipe/toast/edit')
+    await user.clear(await screen.findByRole('textbox', { name: 'Title' }))
+    await user.type(field('Title'), 'Better Toast')
+    await user.click(button('Save recipe'))
+    await waitFor(() => expect(window.location.hash).toBe('#/recipe/toast'))
+    const saved = (JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as { recipes: Record<string, unknown>[] }).recipes[0]
+    expect(saved).toEqual({ ...newer, title: 'Better Toast', updatedAt: saved.updatedAt })
+  })
+
   it('renames the marks for an ingredient when it is renamed, and saves them', async () => {
     const user = userEvent.setup()
     storeRecipes(TOAST)

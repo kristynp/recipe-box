@@ -18,6 +18,7 @@ import {
   type RecipeForm,
 } from './recipeForm'
 import { SAMPLE_RECIPE } from './sampleRecipe'
+import { loadState, recipeToJson, STORAGE_KEY } from './storage'
 
 function row(id: string, amount: string, unit: string, name: string, note = ''): IngredientRow {
   return { id, amount, unit, name, note }
@@ -444,5 +445,111 @@ describe('ingredientLabel', () => {
   it('is the trimmed name, or the row number when the name is blank', () => {
     expect(ingredientLabel(row('a', '', '', ' flour '), 0)).toBe('flour')
     expect(ingredientLabel(row('a', '2', '', '  '), 2)).toBe('ingredient 3')
+  })
+})
+
+describe('fields from a newer version', () => {
+  const NEWER_JSON = {
+    id: 'r1',
+    title: 'Oats',
+    status: 'tried',
+    course: 'snack',
+    servings: 2,
+    source: null,
+    tags: [],
+    notes: '',
+    ingredients: [
+      { id: 'i1', amount: { num: 1, den: 1 }, unit: 'cup', name: 'oats', note: '', grams: 90 },
+      { id: 'i2', amount: null, unit: '', name: 'salt', note: '', optional: true },
+    ],
+    steps: [
+      { id: 's1', text: 'Toast {oats}.', timerMinutes: 3 },
+      { id: 's2', text: 'Add {salt}.' },
+    ],
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    rating: 4,
+  }
+
+  /** The recipe as this version loads it from storage. */
+  function loaded(): Recipe {
+    const data = new Map([[STORAGE_KEY, JSON.stringify({ recipes: [NEWER_JSON] })]])
+    return loadState({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) }).recipes[0]
+  }
+
+  /** Saves a form the way the app does: the draft, with the recipe's id, section and a new time. */
+  function save(form: RecipeForm, recipe: Recipe): Record<string, unknown> {
+    const result = validateForm(form)
+    if (!result.ok) throw new Error('invalid form')
+    return recipeToJson({ ...result.recipe, id: recipe.id, status: recipe.status, updatedAt: recipe.updatedAt })
+  }
+
+  it('keeps them through an edit: on the recipe, and on rows matched by id', () => {
+    const recipe = loaded()
+    const form = recipeToForm(recipe)
+    expect(form.course).toBe('meal')
+    // Rename the title and swap the rows: each row's kept fields go with it.
+    const edited = {
+      ...form,
+      title: 'Toasted oats',
+      ingredients: [form.ingredients[1], { ...form.ingredients[0], amount: '2' }],
+      steps: [form.steps[1], form.steps[0]],
+    }
+    expect(save(edited, recipe)).toEqual({
+      ...NEWER_JSON,
+      title: 'Toasted oats',
+      ingredients: [NEWER_JSON.ingredients[1], { ...NEWER_JSON.ingredients[0], amount: { num: 2, den: 1 } }],
+      steps: [NEWER_JSON.steps[1], NEWER_JSON.steps[0]],
+    })
+  })
+
+  it('has no changes when opened and left as it was', () => {
+    const form = recipeToForm(loaded())
+    expect(hasChanges(form, recipeToForm(loaded()))).toBe(false)
+    expect(save(form, loaded())).toEqual(NEWER_JSON)
+  })
+
+  it('drops a removed row with its kept fields, and gives new rows none', () => {
+    const recipe = loaded()
+    const form = recipeToForm(recipe)
+    const added = newIngredientRow(form.ingredients)
+    const ingredients = [form.ingredients[1], { ...added, name: 'milk' }]
+    const json = save({ ...form, ingredients, steps: [form.steps[1]] }, recipe)
+    expect(json.steps).toEqual([NEWER_JSON.steps[1]])
+    expect(json.ingredients).toEqual([NEWER_JSON.ingredients[1], { id: added.id, amount: null, unit: '', name: 'milk', note: '' }])
+  })
+
+  it('keeps an unknown course until the course is changed in the editor', () => {
+    const recipe = loaded()
+    const form = recipeToForm(recipe)
+    expect(save(form, recipe).course).toBe('snack')
+    expect(save({ ...form, course: 'dessert' }, recipe).course).toBe('dessert')
+  })
+
+  it('keeps a row or step that looks blank here but holds a newer version\'s fields', () => {
+    const recipe = loaded()
+    const form = recipeToForm(recipe)
+    const heading = { id: 'i9', amount: '', unit: '', name: '', note: '', unknownFields: { heading: 'For the topping' } }
+    const photoStep = { id: 's9', text: ' ', unknownFields: { photo: 'step.jpg' } }
+    const result = validateForm({ ...form, ingredients: [...form.ingredients, heading], steps: [...form.steps, photoStep] })
+    expect(result.ok).toBe(true)
+    const json = save({ ...form, ingredients: [...form.ingredients, heading], steps: [...form.steps, photoStep] }, recipe)
+    expect(json.ingredients).toEqual([
+      ...NEWER_JSON.ingredients,
+      { id: 'i9', amount: null, unit: '', name: '', note: '', heading: 'For the topping' },
+    ])
+    expect(json.steps).toEqual([...NEWER_JSON.steps, { id: 's9', text: '', photo: 'step.jpg' }])
+  })
+
+  it('still drops a blank row or step with no kept fields', () => {
+    const recipe = loaded()
+    const form = recipeToForm(recipe)
+    const json = save({ ...form, ingredients: [...form.ingredients, newIngredientRow(form.ingredients)], steps: [...form.steps, newStepRow(form.steps)] }, recipe)
+    expect(json).toEqual(NEWER_JSON)
+  })
+
+  it('gives a new recipe none', () => {
+    const form = emptyForm()
+    expect(form).not.toHaveProperty('unknownFields')
+    expect(form).not.toHaveProperty('unknownValues')
   })
 })

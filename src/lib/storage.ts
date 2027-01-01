@@ -7,7 +7,15 @@
 
 import { sanitizeAmount } from './amount'
 import { newId } from './id'
-import { sourceLink, type Ingredient, type Recipe, type Step } from './recipe'
+import {
+  sourceLink,
+  type Course,
+  type Ingredient,
+  type Recipe,
+  type RecipeStatus,
+  type Step,
+  type UnknownValues,
+} from './recipe'
 import { sanitizePhoto } from './recipePhoto'
 import { isCourse, isStatus } from './sections'
 import {
@@ -18,6 +26,7 @@ import {
   syncStateToJson,
   type SyncState,
 } from './syncState'
+import { unknownFields, withUnknownFields } from './unknownFields'
 
 export const STORAGE_KEY = 'recipe-box:v1'
 
@@ -67,6 +76,34 @@ function uniqueId(id: unknown, prefix: string, taken: Set<string>): string {
   return result
 }
 
+// The stored keys this version knows. Any other key is kept as it was (see unknownFields.ts).
+const RECIPE_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'title',
+  'status',
+  'course',
+  'servings',
+  'source',
+  'tags',
+  'notes',
+  'ingredients',
+  'steps',
+  'photo',
+  'updatedAt',
+])
+const INGREDIENT_KEYS: ReadonlySet<string> = new Set(['id', 'amount', 'unit', 'name', 'note'])
+const STEP_KEYS: ReadonlySet<string> = new Set(['id', 'text'])
+
+/** What a recipe with no (or an unknown) section or type reads as. */
+const DEFAULT_STATUS: RecipeStatus = 'tried'
+const DEFAULT_COURSE: Course = 'meal'
+
+/** `{ unknownFields }` when the item has keys this version doesn't know, else nothing. */
+function keepUnknown(item: Record<string, unknown>, known: ReadonlySet<string>) {
+  const fields = unknownFields(item, known)
+  return fields ? { unknownFields: fields } : {}
+}
+
 function sanitizeIngredients(raw: unknown): Ingredient[] {
   if (!Array.isArray(raw)) return []
   const taken = new Set<string>()
@@ -76,6 +113,7 @@ function sanitizeIngredients(raw: unknown): Ingredient[] {
     unit: stringOr(item.unit, ''),
     name: stringOr(item.name, ''),
     note: stringOr(item.note, ''),
+    ...keepUnknown(item, INGREDIENT_KEYS),
   }))
 }
 
@@ -85,7 +123,23 @@ function sanitizeSteps(raw: unknown): Step[] {
   return raw.filter(isRecord).map((item) => ({
     id: uniqueId(item.id, 'step', taken),
     text: stringOr(item.text, ''),
+    ...keepUnknown(item, STEP_KEYS),
   }))
+}
+
+/**
+ * The stored status and course, when they are values this version doesn't know (a newer
+ * version's), so they can be written back. A value of the wrong type is just bad data.
+ */
+function sanitizeUnknownValues(raw: Record<string, unknown>): { unknownValues?: UnknownValues } {
+  const values: UnknownValues = {}
+  if (typeof raw.status === 'string' && raw.status.trim() !== '' && !isStatus(raw.status)) {
+    values.status = raw.status
+  }
+  if (typeof raw.course === 'string' && raw.course.trim() !== '' && !isCourse(raw.course)) {
+    values.course = raw.course
+  }
+  return Object.keys(values).length > 0 ? { unknownValues: values } : {}
 }
 
 function sanitizeTags(raw: unknown): string[] {
@@ -109,8 +163,10 @@ function sanitizeUpdatedAt(raw: unknown): string {
 }
 
 /**
- * A recipe from stored data, or null if it has no id. Each field is checked separately, so
- * one bad value doesn't discard the rest of the recipe.
+ * A recipe from stored data (JSON as saved, not a Recipe object: use cleanRecipe for
+ * those), or null if it has no id. Each field is checked separately, so one bad value
+ * doesn't discard the rest of the recipe. Keys this version doesn't know are kept in
+ * unknownFields, and a status or course it doesn't know in unknownValues.
  */
 export function sanitizeRecipe(raw: unknown): Recipe | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.trim() === '') return null
@@ -122,8 +178,8 @@ export function sanitizeRecipe(raw: unknown): Recipe | null {
     id: raw.id,
     title: stringOr(raw.title, ''),
     // Recipes saved before sections existed (or with a bad value) are tried meals.
-    status: isStatus(raw.status) ? raw.status : 'tried',
-    course: isCourse(raw.course) ? raw.course : 'meal',
+    status: isStatus(raw.status) ? raw.status : DEFAULT_STATUS,
+    course: isCourse(raw.course) ? raw.course : DEFAULT_COURSE,
     servings: sanitizeServings(raw.servings),
     // Only http(s) links are kept, so a stored "javascript:" link can never be rendered.
     source: source && sourceLink(source) ? source : null,
@@ -133,7 +189,39 @@ export function sanitizeRecipe(raw: unknown): Recipe | null {
     steps: sanitizeSteps(raw.steps),
     ...(photo ? { photo } : {}),
     updatedAt: sanitizeUpdatedAt(raw.updatedAt),
+    ...keepUnknown(raw, RECIPE_KEYS),
+    ...sanitizeUnknownValues(raw),
   }
+}
+
+/**
+ * A recipe as it is saved: its fields, then the kept unknown ones, which can never replace
+ * a known field. A status or course from a newer version, shown here as the default, is
+ * written back unless it was changed here.
+ */
+export function recipeToJson(recipe: Recipe): Record<string, unknown> {
+  const { unknownFields: fields, unknownValues, ...known } = recipe
+  const json = {
+    ...known,
+    status:
+      unknownValues?.status !== undefined && known.status === DEFAULT_STATUS
+        ? unknownValues.status
+        : known.status,
+    course:
+      unknownValues?.course !== undefined && known.course === DEFAULT_COURSE
+        ? unknownValues.course
+        : known.course,
+    ingredients: known.ingredients.map(({ unknownFields: kept, ...ingredient }) =>
+      withUnknownFields(ingredient, kept, INGREDIENT_KEYS),
+    ),
+    steps: known.steps.map(({ unknownFields: kept, ...step }) => withUnknownFields(step, kept, STEP_KEYS)),
+  }
+  return withUnknownFields(json, fields, RECIPE_KEYS)
+}
+
+/** A recipe in memory, checked like stored data (as it would read back once saved). */
+export function cleanRecipe(recipe: Recipe): Recipe | null {
+  return sanitizeRecipe(recipeToJson(recipe))
 }
 
 /** App state from stored data. Bad recipes, and later ones with a repeated id, are dropped. */
@@ -169,7 +257,7 @@ export function saveState(
 ): boolean {
   if (!storage) return false
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ recipes: state.recipes }))
+    storage.setItem(STORAGE_KEY, JSON.stringify({ recipes: state.recipes.map(recipeToJson) }))
     return true
   } catch {
     return false
@@ -209,7 +297,7 @@ export function saveRecipe(
   recipe: Recipe,
   storage: StorageLike | undefined = browserStorage(),
 ): AppState | null {
-  const clean = sanitizeRecipe(recipe)
+  const clean = cleanRecipe(recipe)
   if (!clean) return null
   const next = withRecipe(loadState(storage), clean)
   // The sync mark goes first: a change saved without it could be overwritten by a sync.

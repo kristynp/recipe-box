@@ -3,13 +3,28 @@
 
 import { formatAmount, parseAmount } from './amount'
 import { newId } from './id'
-import { sourceLink, type Course, type Ingredient, type Recipe } from './recipe'
+import { sourceLink, type Course, type Ingredient, type Recipe, type UnknownValues } from './recipe'
 import type { RecipePhoto } from './recipePhoto'
 import { canMark, normalizeName, renameMarks, unknownMarks } from './stepMarks'
+import type { JsonObject } from './unknownFields'
 
-export type IngredientRow = { id: string; amount: string; unit: string; name: string; note: string }
+/**
+ * `unknownFields` (here and on the form) holds what a newer app version saved that this
+ * one doesn't know. The editor never shows or changes it; it is carried through, matched
+ * by row id, so saving an edit keeps it. A row or step that looks blank here but has
+ * unknown fields (a newer version's heading-only row, say) is kept on save, not dropped as
+ * blank; only its Remove button removes it.
+ */
+export type IngredientRow = {
+  id: string
+  amount: string
+  unit: string
+  name: string
+  note: string
+  unknownFields?: JsonObject
+}
 
-export type StepRow = { id: string; text: string }
+export type StepRow = { id: string; text: string; unknownFields?: JsonObject }
 
 export type RecipeForm = {
   title: string
@@ -22,6 +37,14 @@ export type RecipeForm = {
   steps: StepRow[]
   /** The chosen photo, saved with the recipe like any other field. */
   photo: RecipePhoto | null
+  unknownFields?: JsonObject
+  /** A newer version's status or course, kept unless the field is changed (see Recipe). */
+  unknownValues?: UnknownValues
+}
+
+/** `{ unknownFields }` if there are any, else nothing, so plain items stay as they were. */
+function keptFields(fields: JsonObject | undefined): { unknownFields?: JsonObject } {
+  return fields ? { unknownFields: fields } : {}
 }
 
 /**
@@ -97,9 +120,12 @@ export function recipeToForm(recipe: Recipe): RecipeForm {
       unit: ingredient.unit,
       name: ingredient.name,
       note: ingredient.note,
+      ...keptFields(ingredient.unknownFields),
     })),
-    steps: recipe.steps.map((step) => ({ id: step.id, text: step.text })),
+    steps: recipe.steps.map((step) => ({ id: step.id, text: step.text, ...keptFields(step.unknownFields) })),
     photo: recipe.photo ?? null,
+    ...keptFields(recipe.unknownFields),
+    ...(recipe.unknownValues ? { unknownValues: recipe.unknownValues } : {}),
   }
 }
 
@@ -126,6 +152,7 @@ function toIngredient(row: IngredientRow): Ingredient {
     unit: row.unit.trim(),
     name: row.name.trim(),
     note: row.note.trim(),
+    ...keptFields(row.unknownFields),
   }
 }
 
@@ -172,8 +199,8 @@ function ingredientNameError(name: string, index: number, earlier: ReadonlySet<s
 }
 
 /**
- * Checks the form. Blank ingredient rows (every field empty) and blank steps are dropped;
- * everything else must be valid. Errors are listed in the order the fields appear.
+ * Checks the form. Blank ingredient rows (every field empty) and blank steps are dropped,
+ * unless they hold fields from a newer version; everything else must be valid. Errors are listed in the order the fields appear.
  */
 export function validateForm(form: RecipeForm): ValidationResult {
   const errors: FormError[] = []
@@ -197,6 +224,7 @@ export function validateForm(form: RecipeForm): ValidationResult {
 
   const names = new Set<string>()
   form.ingredients.forEach((row, i) => {
+    // A blank row is dropped; one holding a newer version's fields is kept as it is.
     if (isBlankRow(row)) return
     const name = row.name.trim()
     const label = ingredientLabel(row, i)
@@ -227,11 +255,15 @@ export function validateForm(form: RecipeForm): ValidationResult {
       source: source === '' ? null : source,
       tags: parseTags(form.tags),
       notes: form.notes.trim(),
-      ingredients: form.ingredients.filter((row) => !isBlankRow(row)).map(toIngredient),
+      ingredients: form.ingredients
+        .filter((row) => !isBlankRow(row) || row.unknownFields)
+        .map(toIngredient),
       steps: form.steps
-        .map((step) => ({ id: step.id, text: step.text.trim() }))
-        .filter((step) => step.text !== ''),
+        .map((step) => ({ id: step.id, text: step.text.trim(), ...keptFields(step.unknownFields) }))
+        .filter((step) => step.text !== '' || step.unknownFields),
       ...(form.photo ? { photo: form.photo } : {}),
+      ...keptFields(form.unknownFields),
+      ...(form.unknownValues ? { unknownValues: form.unknownValues } : {}),
     },
   }
 }

@@ -15,6 +15,7 @@ import {
   loadSyncToken,
   newRecipeId,
   PASTE_KEY,
+  recipeToJson,
   sanitizeRecipe,
   saveRecipe,
   savePasteText,
@@ -532,5 +533,125 @@ describe('askToKeepStorage', () => {
     const refusing = { persisted: () => Promise.resolve(false), persist: () => Promise.reject(new Error('no')) }
     await expect(askToKeepStorage(refusing, true)).resolves.toBeUndefined()
     await expect(askToKeepStorage(undefined, true)).resolves.toBeUndefined()
+  })
+})
+
+describe('fields from a newer version', () => {
+  // A recipe as a newer app version might save it: fields this version doesn't know, on
+  // the recipe, an ingredient and a step.
+  const NEWER = {
+    ...RECIPE,
+    rating: 4,
+    cuisine: { name: 'Thai', region: ['north', 'east'] },
+    ingredients: [{ ...RECIPE.ingredients[0], grams: 60 }, RECIPE.ingredients[1]],
+    steps: [{ ...RECIPE.steps[0], timerMinutes: 3 }],
+  }
+
+  function stored(storage: MemoryStorage): Record<string, unknown> {
+    const raw = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null') as { recipes: Record<string, unknown>[] }
+    return raw.recipes[0]
+  }
+
+  it('keeps them through load and save, on the recipe, ingredients and steps', () => {
+    const storage = storageWith({ recipes: [NEWER] })
+    const loaded = loadState(storage)
+    expect(loaded.recipes[0]).toMatchObject({ title: 'Toast', unknownFields: { rating: 4 } })
+    expect(saveState(loaded, storage)).toBe(true)
+    expect(stored(storage)).toEqual(NEWER)
+  })
+
+  it('keeps them when the recipe is changed here and saved', () => {
+    const storage = storageWith({ recipes: [NEWER] })
+    const [recipe] = loadState(storage).recipes
+    saveRecipe({ ...recipe, title: 'Better toast' }, storage)
+    expect(stored(storage)).toEqual({ ...NEWER, title: 'Better toast' })
+  })
+
+  it('keeps them when the recipe is moved to another section', () => {
+    const storage = storageWith({ recipes: [NEWER] })
+    const [recipe] = loadState(storage).recipes
+    saveRecipe({ ...recipe, status: 'idea' }, storage)
+    const saved = stored(storage)
+    expect(saved).toEqual({ ...NEWER, status: 'idea' })
+    expect(saved).toMatchObject({
+      rating: 4,
+      ingredients: [{ grams: 60 }, {}],
+      steps: [{ timerMinutes: 3 }],
+    })
+  })
+
+  it('writes known fields first and the kept ones after', () => {
+    const [recipe] = loadState(storageWith({ recipes: [NEWER] })).recipes
+    expect(Object.keys(recipeToJson(recipe))).toEqual([...Object.keys(RECIPE), 'cuisine', 'rating'])
+  })
+
+  it('never lets a kept field replace a known one', () => {
+    const recipe: Recipe = {
+      ...RECIPE,
+      unknownFields: { title: 'Not toast', photo: { dataUrl: 'javascript:alert(1)' }, id: 'other', rating: 4 },
+      ingredients: [{ ...RECIPE.ingredients[0], unknownFields: { name: 'glue', grams: 60 } }],
+      steps: [{ ...RECIPE.steps[0], unknownFields: { text: 'Eat {glue}.' } }],
+    }
+    const json = recipeToJson(recipe)
+    expect(json).toMatchObject({ id: 'r1', title: 'Toast', rating: 4 })
+    expect(json).not.toHaveProperty('photo')
+    expect(json.ingredients).toEqual([{ ...RECIPE.ingredients[0], grams: 60 }])
+    expect(json.steps).toEqual(RECIPE.steps)
+  })
+
+  it('drops __proto__, constructor and prototype keys', () => {
+    const text = `{"recipes":[{"id":"r1","title":"Toast","__proto__":{"polluted":true},"constructor":{"x":1},"prototype":1,"ok":{"__proto__":1,"a":2},"ingredients":[{"id":"i1","name":"bread","__proto__":{"p":1}}]}]}`
+    const storage = storageWith(text)
+    const [recipe] = loadState(storage).recipes
+    expect(recipe.unknownFields).toEqual({ ok: { a: 2 } })
+    expect(recipe.ingredients[0]).not.toHaveProperty('unknownFields')
+    saveState({ recipes: [recipe] }, storage)
+    const saved = storage.getItem(STORAGE_KEY) ?? ''
+    expect(saved).not.toMatch(/__proto__|constructor|prototype|polluted/)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+
+  it('keeps a recipe without unknown fields exactly as before', () => {
+    expect(sanitizeRecipe(RECIPE)).toEqual(RECIPE)
+    expect(sanitizeRecipe(RECIPE)).not.toHaveProperty('unknownFields')
+    expect(sanitizeRecipe(RECIPE)).not.toHaveProperty('unknownValues')
+    expect(recipeToJson(RECIPE)).toEqual(RECIPE)
+  })
+
+  describe('a status or course this version does not know', () => {
+    const SNACK = { ...RECIPE, status: 'archived', course: 'snack' }
+
+    it('shows the default, and keeps the saved value', () => {
+      const [recipe] = loadState(storageWith({ recipes: [SNACK] })).recipes
+      expect(recipe).toMatchObject({ status: 'tried', course: 'meal' })
+      expect(recipe.unknownValues).toEqual({ status: 'archived', course: 'snack' })
+    })
+
+    it('is written back when the recipe is saved with the field unchanged', () => {
+      const storage = storageWith({ recipes: [SNACK] })
+      const [recipe] = loadState(storage).recipes
+      saveRecipe({ ...recipe, title: 'Snack toast' }, storage)
+      expect(stored(storage)).toMatchObject({ title: 'Snack toast', status: 'archived', course: 'snack' })
+    })
+
+    it('is replaced once the field is changed here', () => {
+      const storage = storageWith({ recipes: [SNACK] })
+      const [recipe] = loadState(storage).recipes
+      const next = saveRecipe({ ...recipe, status: 'idea', course: 'dessert' }, storage)
+      expect(stored(storage)).toMatchObject({ status: 'idea', course: 'dessert' })
+      expect(next?.recipes[0]).not.toHaveProperty('unknownValues')
+    })
+
+    it('keeps one while the other is changed', () => {
+      const storage = storageWith({ recipes: [SNACK] })
+      const [recipe] = loadState(storage).recipes
+      saveRecipe({ ...recipe, status: 'idea' }, storage)
+      expect(stored(storage)).toMatchObject({ status: 'idea', course: 'snack' })
+    })
+
+    it('ignores a value of the wrong type, or a blank one, as bad data', () => {
+      expect(sanitizeRecipe({ id: 'x', status: 3, course: ' ' })).not.toHaveProperty('unknownValues')
+      expect(sanitizeRecipe({ id: 'x', course: { name: 'snack' } })).not.toHaveProperty('unknownValues')
+    })
   })
 })

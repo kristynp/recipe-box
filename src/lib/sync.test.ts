@@ -267,6 +267,29 @@ describe('runSync', () => {
       expect(out.conflicts).toBe(1)
     })
 
+    it('keeps fields from a newer version in the copy', async () => {
+      const { fake, sync } = setup()
+      const base = recipe('a', 'Soup')
+      const here = recipe('a', 'Soup, more salt', LATER)
+      // The repo's version was saved by a newer app, with a field this version doesn't know.
+      const there = { ...recipe('a', 'Soup, less salt', EARLIER), unknownFields: { rating: 4 }, unknownValues: { course: 'snack' } }
+      fake.setRecipe(there)
+      const out = await sync({ recipes: [here], state: state({ bases: [['a', shaOf(base)]], dirty: ['a'] }) })
+      const copy = { ...there, id: 'copy-1', title: 'Soup, less salt (copy from other device)' }
+      expect(out.recipes).toEqual([here, copy])
+      expect(JSON.parse(fake.files.get(recipePath('copy-1'))?.text ?? '')).toMatchObject({ rating: 4, course: 'snack' })
+    })
+
+    it('makes no copy when both sides say the same thing, with kept fields in another order', async () => {
+      const { fake, sync } = setup()
+      const there = recipe('a', 'Same', EARLIER)
+      fake.setFile(recipePath('a'), JSON.stringify({ version: 1, zest: 1, ...there, amber: { b: 1, a: 2 } }))
+      const here = { ...there, updatedAt: LATER, unknownFields: { amber: { a: 2, b: 1 }, zest: 1 } }
+      const out = await sync({ recipes: [here], state: state({ dirty: ['a'] }) })
+      expect(out.conflicts).toBe(0)
+      expect(fake.writes()).toEqual([])
+    })
+
     it("prefers the repo's version on a tie", async () => {
       const { out, there } = await conflict(LATER, LATER)
       expect(out.recipes[0]).toEqual(there)
