@@ -382,6 +382,22 @@ a {
   margin: 1rem 0;
 }
 
+/* The recipe list's New and Paste buttons: smaller and lighter than page buttons, so they
+   don't outweigh the recipes. Still 36px tall (over the 24px minimum), with space before the
+   tabs to set them apart. The outlined button's 1px border is 6.4:1 on the card. */
+.actions-compact {
+  gap: 0.5rem;
+  margin: 0.75rem 0 1.5rem;
+}
+
+.actions-compact .button {
+  min-height: 36px;
+  padding: 0.25rem 0.875rem;
+  border-width: 1px;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
 /* Status text that only appears on a problem; takes no space while empty. */
 .problem-status {
   margin: 0;

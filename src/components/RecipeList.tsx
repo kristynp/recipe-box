@@ -31,7 +31,7 @@ export function RecipeList({ recipes, isSample, tab }: Props) {
       <PageHeading>
         Recipes <span className="visually-hidden">– {SECTION_LABEL[tab]}</span>
       </PageHeading>
-      <p className="actions">
+      <p className="actions actions-compact">
         <a className="button" href={NEW_HREF}>
           New recipe
         </a>
