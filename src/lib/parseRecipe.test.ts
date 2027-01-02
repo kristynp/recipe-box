@@ -494,6 +494,57 @@ Mix the flour.`)
     expect(form.notes).toBe('Prep time: 10 minutes\nCook Time: 15 minutes')
   })
 
+  it('pairs time labels stacked above their times, and reads a stacked yield as servings', () => {
+    const { form } = parsed(`Slow Barley and Leek Stew
+Total Time
+Prep Time
+Cook Time
+Yield
+1 hour 35 minutes
+15 minutes
+1 hour 20 minutes
+4 servings
+
+Ingredients
+1 cup pearl barley
+2 leeks, sliced
+
+Instructions
+1. Soften the leeks in a pot.
+2. Add the barley and simmer until tender.`)
+    expect(form.title).toBe('Slow Barley and Leek Stew')
+    expect(form.servings).toBe('4')
+    expect(form.notes).toBe('Total Time: 1 hour 35 minutes\nPrep Time: 15 minutes\nCook Time: 1 hour 20 minutes')
+    expect(form.ingredients.map((row) => row.name)).toEqual(['pearl barley', 'leeks'])
+  })
+
+  it('keeps an ingredient after a stack whose servings value is missing', () => {
+    const { form } = parsed(`Quick Herb Flatbread
+Prep Time
+Makes
+10 minutes
+2 cups flour
+1 tsp salt
+Knead the flour and salt with water.`)
+    expect(form.servings).toBe('')
+    expect(form.notes).not.toContain('Makes:')
+    // The stack is left as it is, so the loose time may land anywhere, but the flour and
+    // salt stay ingredients.
+    expect(ingredients(form)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ amount: '2', unit: 'cups', name: 'flour' }),
+        expect.objectContaining({ amount: '1', unit: 'tsp', name: 'salt' }),
+      ]),
+    )
+  })
+
+  it('drops comment links', () => {
+    const { form } = parsed(`Lemon Rice\nRead Comments (27)\nJump to Comments\n2 cups rice\nCook the rice.\nLeave a comment`)
+    expect(form.title).toBe('Lemon Rice')
+    expect(form.notes).toBe('')
+    expect(steps(form)).toEqual(['Cook the {rice}.'])
+  })
+
   it('reads the first link line as the source, and keeps later ones in the notes', () => {
     const { form } = parsed(`Biscuits
 Source: https://example.org/biscuits

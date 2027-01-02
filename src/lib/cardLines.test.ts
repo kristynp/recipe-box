@@ -35,6 +35,19 @@ describe('dropChrome', () => {
     'Give',
     'Advertisement',
     'SKIP ADVERTISEMENT',
+    'Comments',
+    'Read comments',
+    'Read Comments (312)',
+    '312 comments',
+    'Jump to Comments',
+    'Leave a comment',
+    'Add a comment',
+    'View all comments',
+    'See all 45 comments',
+    'Comment',
+    'Reply',
+    'Leave a Reply Cancel reply',
+    'No comments',
   ])('drops %j', (line) => {
     expect(dropChrome([line.trim()])).toEqual([])
   })
@@ -53,6 +66,9 @@ describe('dropChrome', () => {
     'Save the pasta water.',
     'Give it a good stir.',
     'Ingredient substitutions: honey works in place of sugar.',
+    'Readers in the comments suggest adding lime.',
+    'Comments from testers: less salt.',
+    'Reply to the first question: yes, it freezes well.',
   ])('keeps %j', (line) => {
     expect(dropChrome([line])).toEqual([line])
   })
@@ -158,5 +174,91 @@ describe('joinLabels', () => {
   it('does not take a lower-case label straight after a word as a new label', () => {
     expect(joinLabels(['Keywords: highyield: beans'])).toEqual(['Keywords: highyield: beans'])
     expect(joinLabels(['Keywords: highYield: beans'])).toEqual(['Keywords: high', 'Yield: beans'])
+  })
+
+  describe('labels stacked above their values', () => {
+    it('pairs three time labels with three times, in order', () => {
+      expect(
+        joinLabels(['Total Time', 'Prep Time', 'Cook Time', '1 hour 35 minutes', '15 minutes', '1 hour 20 minutes', 'Stir.']),
+      ).toEqual(['Total Time: 1 hour 35 minutes', 'Prep Time: 15 minutes', 'Cook Time: 1 hour 20 minutes', 'Stir.'])
+    })
+
+    it('pairs a stack with a yield, with colons and markdown marks', () => {
+      expect(joinLabels(['**Prep Time:**', 'Cook Time', 'Yield:', '10 mins', '1 hr 20 min', '4 to 6 servings'])).toEqual([
+        'Prep Time: 10 mins',
+        'Cook Time: 1 hr 20 min',
+        'Yield: 4 to 6 servings',
+      ])
+    })
+
+    it('reads times with fractions, ranges, doubled units and overnight', () => {
+      expect(joinLabels(['Chill Time', 'Bake Time', 'Resting Time', '1½ hours', '25-30minutes mins', 'overnight'])).toEqual([
+        'Chill Time: 1½ hours',
+        'Bake Time: 25-30minutes mins',
+        'Resting Time: overnight',
+      ])
+    })
+
+    it('leaves the lines alone when the counts do not line up', () => {
+      const tooFew = ['Total Time', 'Prep Time', 'Cook Time', '45 minutes', '15 minutes', 'Stir.']
+      expect(joinLabels(tooFew)).toEqual(tooFew)
+      const tooMany = ['Prep Time', 'Cook Time', '10 minutes', '20 minutes', '30 minutes']
+      expect(joinLabels(tooMany)).toEqual(tooMany)
+    })
+
+    it('leaves the lines alone when a value is not a time', () => {
+      const lines = ['Prep Time', 'Cook Time', '10 minutes', '2 cups flour']
+      expect(joinLabels(lines)).toEqual(lines)
+      const label = ['Prep Time', 'Servings', '10 minutes', 'Cook Time: 20 mins']
+      expect(joinLabels(label)).toEqual(label)
+    })
+
+    it.each([
+      [['Prep Time', 'Makes', '10 minutes', '2 cups flour', '1 tsp salt']],
+      [['Makes', 'Serves', 'Stir the soup.', 'Serve hot.']],
+      [['Prep Time', 'Servings', '10 minutes', 'A cozy weeknight stew']],
+      [['Prep Time', 'Serves', '10 min', 'Serves 4']],
+      [['Prep Time', 'Yield', '10 min', '12 cookies.']],
+    ])('leaves %j alone: the servings value is missing', (lines) => {
+      expect(joinLabels(lines)).toEqual(lines)
+    })
+
+    it('takes a counted yield as a servings value', () => {
+      expect(joinLabels(['Prep Time', 'Makes', '10 min', '2 loaves'])).toEqual(['Prep Time: 10 min', 'Makes: 2 loaves'])
+      expect(joinLabels(['Prep Time', 'Yield', '10 min', '6 cups'])).toEqual(['Prep Time: 10 min', 'Yield: 6 cups'])
+      expect(joinLabels(['Prep Time', 'Yield', '10 min', '2 quarts'])).toEqual(['Prep Time: 10 min', 'Yield: 2 quarts'])
+      expect(joinLabels(['Yield', 'Bake Time', '12 cookies', '½ hour'])).toEqual(['Yield: 12 cookies', 'Bake Time: ½ hour'])
+    })
+
+    it('leaves stacked labels with colons and one value as they were', () => {
+      expect(joinLabels(['Prep Time:', 'Cook Time:', '20 mins'])).toEqual(['Prep Time:', 'Cook Time:', '20 mins'])
+    })
+
+    it('stops at a blank line', () => {
+      const lines = ['Prep Time', 'Cook Time', '', '10 minutes', '20 minutes']
+      expect(joinLabels(lines)).toEqual(lines)
+      const inValues = ['Prep Time', 'Cook Time', '10 minutes', '', '20 minutes']
+      expect(joinLabels(inValues)).toEqual(inValues)
+    })
+
+    it('joins one time label without a colon to a time after it', () => {
+      expect(joinLabels(['Total Time', '45 minutes', 'Mix.'])).toEqual(['Total Time: 45 minutes', 'Mix.'])
+      expect(joinLabels(['Total Time', 'Mix well.'])).toEqual(['Total Time', 'Mix well.'])
+      expect(joinLabels(['Serves', '4'])).toEqual(['Serves', '4'])
+    })
+
+    it('joins time labels and times that take turns', () => {
+      expect(joinLabels(['Total Time', '45 minutes', 'Prep Time', '10 minutes'])).toEqual([
+        'Total Time: 45 minutes',
+        'Prep Time: 10 minutes',
+      ])
+    })
+
+    it('stays fast on many stacked labels', () => {
+      const lines = Array.from({ length: 20_000 }, () => 'Prep Time')
+      const started = performance.now()
+      expect(joinLabels(lines)).toHaveLength(20_000)
+      expect(performance.now() - started).toBeLessThan(1000)
+    })
   })
 })
